@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Natasha J Shergill",
+    "email": "natasha@example.com",
+    "phone": "0333 305 2777",
+    "role": "ADMIN"
+  },
+  {
+    "name": "Surveyor Name",
+    "email": "surveyor@example.com",
+    "phone": "07700900000",
+    "role": "SURVEYOR",
+    "accreditation": "MRICS",
+    "ricsNumber": "CONFIRM_RICS_NUMBER",
+    "piiPolicyNumber": "CONFIRM_PII_POLICY",
+    "piiExpiryDate": "2027-12-31",
+    "piiValidated": false,
+    "postcodesCovered": "W, SW, UB, SL"
+  }
+]

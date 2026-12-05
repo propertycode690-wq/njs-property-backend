@@ -1,0 +1,56 @@
+{
+  "name": "njs-propertygroup-backend",
+  "version": "1.0.0",
+  "description": "Backend REST API for NJS Property Group Chartered Surveyors Platform",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "build": "prisma generate",
+    "postinstall": "prisma generate",
+    "start": "node scripts/migrate-deploy.js && node src/server.js",
+    "test": "node scripts/check_migrations.js && vitest run",
+    "check:migrations": "node scripts/check_migrations.js",
+    "test:flow": "node tests/e2e_flow.js",
+    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate dev",
+    "db:generate": "prisma generate",
+    "db:seed": "node prisma/seed.js",
+    "seed:terms": "node scripts/seed_terms.js",
+    "db:clean": "node prisma/clean_db.js",
+    "db:studio": "prisma studio"
+  },
+  "keywords": [
+    "express",
+    "prisma",
+    "mysql",
+    "property-surveying",
+    "rics"
+  ],
+  "author": "NJS Property Group",
+  "license": "ISC",
+  "dependencies": {
+    "@prisma/client": "^5.19.1",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mammoth": "^1.13.0",
+    "morgan": "^1.10.0",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.1",
+    "pdfkit": "^0.21.0",
+    "prisma": "^5.19.1",
+    "propertygroup": "file:..",
+    "resend": "^6.37.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.7",
+    "supertest": "^7.3.2",
+    "vitest": "^4.1.12"
+  }
+}

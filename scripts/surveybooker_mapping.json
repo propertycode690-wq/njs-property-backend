@@ -1,0 +1,40 @@
+{
+  "externalSource": "SurveyBooker",
+  "sourceLabel": "SurveyBooker (imported)",
+  "columns": {
+    "surveyId": ["Survey ID", "SurveyID", "ID", "Quote ID"],
+    "yourId": ["Your ID", "YourID", "Reference", "Ref"],
+    "clientName": ["Name", "Client Name", "Customer", "Client"],
+    "clientEmail": ["Email", "Client Email", "Customer Email", "Customer Email Address"],
+    "clientPhone": ["Phone", "Telephone", "Mobile", "Client Phone", "Phone Number", "Telephone Number", "Mobile Number", "Mobile Phone", "Customer Phone", "Client Telephone", "Contact Number", "Tel", "Phone 1", "Mobile 1"],
+    "propertyAddress": ["Address", "Property Address", "Property"],
+    "postcode": ["Postcode", "Post Code", "Postal Code"],
+    "serviceType": ["Survey Type", "Service", "Product", "Survey", "Services"],
+    "baseFee": ["Fee", "Base Fee", "Net Fee", "Amount", "Quote excl VAT"],
+    "vatAmount": ["VAT", "VAT Amount", "Tax"],
+    "totalAmount": ["Total", "Total Amount", "Gross", "Quote inc VAT"],
+    "status": ["Status", "Quote Status", "Job Status", "Stage"],
+    "createdAt": ["Date", "Created Date", "Created At", "Quote Date", "CreatedAt"],
+    "companyName": ["Company", "Agency", "Estate Agent", "Referrer", "Billing company name", "Introduced By"]
+  },
+  "statusMap": {
+    "viewed": { "quoteStatus": "SENT", "jobStage": "QUOTE_ISSUED", "leadStatus": "QUOTE_SENT" },
+    "new": { "quoteStatus": "DRAFT", "jobStage": "ENQUIRY", "leadStatus": "NEW" },
+    "quote": { "quoteStatus": "SENT", "jobStage": "QUOTE_ISSUED", "leadStatus": "QUOTE_SENT" },
+    "quote sent": { "quoteStatus": "SENT", "jobStage": "QUOTE_ISSUED", "leadStatus": "QUOTE_SENT" },
+    "quoted": { "quoteStatus": "SENT", "jobStage": "QUOTE_ISSUED", "leadStatus": "QUOTE_SENT" },
+    "on hold": { "quoteStatus": "SENT", "jobStage": "QUOTE_ISSUED", "leadStatus": "QUOTE_SENT" },
+    "archived": { "quoteStatus": "EXPIRED", "jobStage": "QUOTE_ISSUED", "leadStatus": "LOST" },
+    "quote accepted": { "quoteStatus": "ACCEPTED", "jobStage": "QUOTE_ACCEPTED", "leadStatus": "CONVERTED" },
+    "accepted": { "quoteStatus": "ACCEPTED", "jobStage": "QUOTE_ACCEPTED", "leadStatus": "CONVERTED" },
+    "terms submitted": { "quoteStatus": "ACCEPTED", "jobStage": "TERMS_SIGNED", "leadStatus": "CONVERTED" },
+    "terms signed": { "quoteStatus": "ACCEPTED", "jobStage": "TERMS_SIGNED", "leadStatus": "CONVERTED" },
+    "paid": { "quoteStatus": "ACCEPTED", "jobStage": "PAID", "leadStatus": "CONVERTED" },
+    "booked": { "quoteStatus": "ACCEPTED", "jobStage": "BOOKED", "leadStatus": "CONVERTED" },
+    "inspected": { "quoteStatus": "ACCEPTED", "jobStage": "INSPECTED", "leadStatus": "CONVERTED" },
+    "report": { "quoteStatus": "ACCEPTED", "jobStage": "COMPLETE", "leadStatus": "CONVERTED" },
+    "completed": { "quoteStatus": "ACCEPTED", "jobStage": "COMPLETE", "leadStatus": "CONVERTED" },
+    "complete": { "quoteStatus": "ACCEPTED", "jobStage": "COMPLETE", "leadStatus": "CONVERTED" },
+    "cancelled": { "quoteStatus": "DECLINED", "jobStage": "QUOTE_ISSUED", "leadStatus": "LOST", "cancelled": true }
+  }
+}

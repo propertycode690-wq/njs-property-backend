@@ -1,0 +1,1243 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              Int              @id @default(autoincrement())
+  name            String
+  email           String           @unique
+  password        String
+  role                 Role             @default(CUSTOMER)
+  adminLevel           String           @default("OWNER") @db.VarChar(16)
+  phone                String?
+  avatar               String?
+  status               UserStatus       @default(ACTIVE)
+  tokenVersion         Int              @default(0)
+  twoFactorSecret      String?
+  twoFactorEnabled     Boolean          @default(false)
+  twoFactorMethod      String           @default("TOTP") @db.VarChar(16)
+  twoFactorEmailOtpHash String?         @db.VarChar(128)
+  twoFactorEmailOtpExpiresAt DateTime?
+  twoFactorBackupCodes String?          @db.Text
+  require2faSetup      Boolean          @default(false)
+  mustChangePassword   Boolean          @default(false)
+  lastLoginIp          String?          @db.VarChar(64)
+  lastLoginUserAgent   String?          @db.VarChar(255)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  auditLogs       AuditLog[]
+  passwordResetTokens PasswordResetToken[]
+  reviews         CustomerReview[]
+  clientJobs      Job[]            @relation("ClientJobs")
+  assignedJobs    Job[]            @relation("SurveyorJobs")
+  messagesSent    Message[]
+  notifications   Notification[]
+  supportTickets  SupportTicket[]
+  surveyorProfile SurveyorProfile?
+  uploadedDocuments Document[]     @relation("UploadedDocuments")
+  recordedPayments  Payment[]      @relation("RecordedPayments")
+  submittedReports  ReportVersion[] @relation("SubmittedReports")
+  reviewedReports   ReportVersion[] @relation("ReviewedReports")
+  deletedQuotes     Quote[]         @relation("DeletedQuotes")
+  sentQuotes        Quote[]         @relation("SentQuotes")
+  customerConversations Conversation[] @relation("CustomerConversations")
+  assignedConversations Conversation[] @relation("AssignedConversations")
+  availabilities        Availability[] @relation("SurveyorAvailabilities")
+  timeOffs              TimeOff[]      @relation("SurveyorTimeOffs")
+  surveyorAppointments  Appointment[]  @relation("SurveyorAppointments")
+  createdAppointments   Appointment[]  @relation("CreatedAppointments")
+  customerChangeRequests BookingChangeRequest[] @relation("CustomerChangeRequests")
+  reviewedChangeRequests BookingChangeRequest[] @relation("ReviewedChangeRequests")
+  recordedRefunds       Refund[]       @relation("RecordedRefunds")
+  siteVisits            SiteVisit[]    @relation("SurveyorSiteVisits")
+  surveyNotes           SurveyNote[]   @relation("SurveyorNotes")
+  assignedFollowUps     FollowUp[]     @relation("AssignedFollowUps")
+  reviewInvitations     ReviewInvitation[] @relation("CustomerReviewInvitations")
+  customerCallRequests  CallRequest[]  @relation("CustomerCallRequests")
+  surveyorCallRequests  CallRequest[]  @relation("SurveyorCallRequests")
+  jobNotes              JobNote[]      @relation("JobNoteAuthor")
+  preferences           UserPreference[] @relation("UserPreferences")
+
+  @@map("users")
+}
+
+model SurveyorProfile {
+  id               Int       @id @default(autoincrement())
+  userId           Int       @unique
+  accreditation          String?
+  ricsNumber             String?
+  isVerifiedValuer       Boolean   @default(false)
+  valuerRegistrationNumber String? @db.VarChar(64)
+  piiPolicyNumber        String?
+  piiExpiryDate    DateTime?
+  piiValidated     Boolean   @default(false)
+  postcodesCovered String    @default("SW, W, WC, EC, NW")
+  qualifications   String?   @db.Text
+  activeLoad       Int       @default(0)
+  maxLoad          Int       @default(10)
+  rating           Float?
+  available        Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("surveyor_profiles")
+}
+
+model Company {
+  id                    Int      @id @default(autoincrement())
+  name                  String
+  type                  String   @default("AGENCY") @db.VarChar(32)
+  branchName            String?
+  address               String?
+  contactName           String?
+  contactEmail          String?
+  contactPhone          String?
+  referralRate          Float    @default(10)
+  totalInstructions     Int      @default(0)
+  keyCollectionProtocol String?  @db.Text
+  status                String   @default("ACTIVE")
+  importBatchId         Int?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  jobs                  Job[]
+  agentJobs             Job[]    @relation("AgentCompanyJobs")
+  leads                 Lead[]
+  contacts              Contact[]
+
+  @@map("companies")
+}
+
+model Lead {
+  id              Int            @id @default(autoincrement())
+  reference       String         @unique
+  clientName      String
+  clientEmail     String?
+  clientPhone     String?
+  propertyAddress String
+  postcode        String
+  serviceType     String         @default("RICS Level 2 Home Survey")
+  propertyType    String?
+  estimatedValue  Float?
+  notes           String?        @db.Text
+  source          String         @default("WEBSITE")
+  externalSource  String?        @db.VarChar(64)
+  externalRef     String?
+  isHistorical    Boolean        @default(false)
+  importBatchId   Int?
+  needsReview          Boolean        @default(false)
+  needsPropertyDetails Boolean        @default(false)
+  isTestLead           Boolean        @default(false)
+  lsdDuplicate         Boolean        @default(false)
+  lsdDuff              Boolean        @default(false)
+  possibleDuplicateLeadId Int?
+  lsdFee          Decimal?       @db.Decimal(12, 2)
+  clientType      String         @default("INDIVIDUAL") @db.VarChar(32)
+  clientCompanyName    String?   @db.VarChar(191)
+  clientCompanyNumber  String?   @db.VarChar(64)
+  clientCompanyAddress String?   @db.VarChar(255)
+  additionalClients    Json?
+  status          LeadStatus     @default(NEW)
+  companyId       Int?
+  viewedAt        DateTime?
+  viewedById      Int?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  callLogs        CallLog[]
+  complaints      ComplaintLog[]
+  jobs            Job[]
+  company         Company?       @relation(fields: [companyId], references: [id])
+  quotes          Quote[]
+  followUps       FollowUp[]
+  sourceData      LeadSourceData?
+  webhookLogs     LeadWebhookLog[]
+
+  @@unique([source, externalRef])
+  @@unique([externalSource, externalRef])
+  @@index([importBatchId])
+  @@index([isHistorical])
+  @@index([companyId], map: "leads_companyId_fkey")
+  @@index([postcode])
+  @@index([clientName])
+  @@index([createdAt])
+  @@index([source, createdAt])
+  @@index([status, createdAt])
+  @@index([isHistorical, createdAt])
+  @@index([clientEmail])
+  @@map("leads")
+}
+
+model LeadSourceData {
+  id                Int       @id @default(autoincrement())
+  leadId            Int       @unique
+  role              String?   @db.VarChar(100)
+  business          String?   @db.VarChar(255)
+  businessPostcode  String?   @db.VarChar(32)
+  account           String?   @db.VarChar(64)
+  lsdCreatedAt      DateTime?
+  lsdEstimate       Decimal?  @db.Decimal(12, 2)
+  lsdEstimate2      Decimal?  @db.Decimal(12, 2)
+  disbursements     Json?
+  lsdFee            Decimal?  @db.Decimal(12, 2)
+  duff              Boolean   @default(false)
+  duplicate         Boolean   @default(false)
+  ranking           Int?
+  freeholdLeasehold String?   @db.VarChar(32)
+  bedrooms          Int?
+  estimatedPrice    Decimal?  @db.Decimal(14, 2)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  lead              Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@map("lead_source_data")
+}
+
+model LeadWebhookLog {
+  id               Int       @id @default(autoincrement())
+  source           String    @default("Local Surveyors Direct") @db.VarChar(64)
+  externalRef      String?   @db.VarChar(128)
+  leadId           Int?
+  headersJson      Json?
+  rawBody          String    @db.LongText
+  receivedAt       DateTime  @default(now())
+  processingResult String    @db.VarChar(32)
+  errorMessage     String?   @db.Text
+  reprocessedAt    DateTime?
+  lead             Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([source, receivedAt])
+  @@index([processingResult])
+  @@index([leadId])
+  @@map("lead_webhook_logs")
+}
+
+model CallLog {
+  id              Int      @id @default(autoincrement())
+  leadId          Int?
+  jobId           Int?
+  callerName      String
+  callTime        DateTime @default(now())
+  durationMinutes Int?
+  summary         String   @db.Text
+  handlerName     String
+  createdAt       DateTime @default(now())
+  job             Job?     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  lead            Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([jobId], map: "call_logs_jobId_fkey")
+  @@index([leadId], map: "call_logs_leadId_fkey")
+  @@map("call_logs")
+}
+
+model ComplaintLog {
+  id              Int       @id @default(autoincrement())
+  leadId          Int?
+  jobId           Int?
+  title           String
+  category        String    @default("GENERAL")
+  description     String    @db.Text
+  severity        String    @default("MEDIUM")
+  status          String    @default("OPEN")
+  resolutionNotes String?   @db.Text
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  job             Job?      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  lead            Lead?     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([jobId], map: "complaint_logs_jobId_fkey")
+  @@index([leadId], map: "complaint_logs_leadId_fkey")
+  @@map("complaint_logs")
+}
+
+model Job {
+  id                      Int              @id @default(autoincrement())
+  reference               String           @unique
+  externalSource          String?          @db.VarChar(64)
+  externalRef             String?          @db.VarChar(128)
+  isHistorical            Boolean          @default(false)
+  importBatchId           Int?
+  needsReview             Boolean          @default(false)
+  stage                   JobStage         @default(QUOTE_ISSUED)
+  serviceType             String           @default("RICS Level 2 Home Survey")
+  propertyAddress         String
+  postcode                String
+  clientName              String
+  clientEmail             String
+  clientPhone             String?
+  clientId                Int?
+  surveyorId              Int?
+  leadId                  Int?
+  companyId               Int?
+  propertyId              Int?
+  contactId               Int?
+  agentCompanyId          Int?
+  agentContactId          Int?
+  inspectionDate          DateTime?
+  inspectionTime          String?
+  keyCollectionDetails    String?          @db.Text
+  valuationScheduleJson   Json?
+  valuerId                Int?
+  specialInstructions     String?          @db.Text
+  estateAgentName         String?
+  estateAgentPhone        String?
+  estateAgentEmail        String?
+  vendorName              String?
+  vendorPhone             String?
+  accessInstructions      String?          @db.Text
+  accessArrangement       String?
+  keyholderName           String?
+  keyholderPhone          String?
+  keyholderEmail          String?
+  parkingDetails          String?          @db.Text
+  clientAccessNote        String?          @db.Text
+  cancelled               Boolean          @default(false)
+  cancelledAt             DateTime?
+  cancellationReason      String?          @db.Text
+  cancelledById           Int?
+  estimatedTurnaroundDays Int              @default(5)
+  reportPdfUrl            String?
+  reportGeneratedAt       DateTime?
+  qaApprovedBy            String?
+  qaApprovedAt            DateTime?
+  clientType              String           @default("INDIVIDUAL") @db.VarChar(32)
+  clientCompanyName       String?          @db.VarChar(191)
+  clientCompanyNumber     String?          @db.VarChar(64)
+  clientCompanyAddress    String?          @db.VarChar(255)
+  additionalClients       Json?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  auditTimeline           AuditLog[]
+  callLogs                CallLog[]
+  complaints              ComplaintLog[]
+  reviews                 CustomerReview[]
+  invoices                Invoice[]
+  client                  User?            @relation("ClientJobs", fields: [clientId], references: [id])
+  company                 Company?         @relation(fields: [companyId], references: [id])
+  property                Property?        @relation("PropertyJobs", fields: [propertyId], references: [id], onDelete: SetNull)
+  contact                 Contact?         @relation("PrimaryContactJobs", fields: [contactId], references: [id], onDelete: SetNull)
+  agentCompany            Company?         @relation("AgentCompanyJobs", fields: [agentCompanyId], references: [id], onDelete: SetNull)
+  agentContact            Contact?         @relation("AgentContactJobs", fields: [agentContactId], references: [id], onDelete: SetNull)
+  lead                    Lead?            @relation(fields: [leadId], references: [id])
+  surveyor                User?            @relation("SurveyorJobs", fields: [surveyorId], references: [id])
+  messages                Message[]
+  quotes                  Quote[]
+  appointments            Appointment[]
+  changeRequests          BookingChangeRequest[]
+  refunds                 Refund[]
+  siteVisit               SiteVisit?
+  surveyNotes             SurveyNote[]
+  followUps               FollowUp[]
+  reviewInvitation        ReviewInvitation?
+  callRequests            CallRequest[]
+  supportTickets          SupportTicket[]
+  terms                   Term[]
+  documents               Document[]
+  reportVersions          ReportVersion[]
+  conversations           Conversation[]
+  jobNotes                JobNote[]
+
+  @@unique([externalSource, externalRef])
+  @@index([importBatchId])
+  @@index([isHistorical])
+  @@index([clientId], map: "jobs_clientId_fkey")
+  @@index([companyId], map: "jobs_companyId_fkey")
+  @@index([leadId], map: "jobs_leadId_fkey")
+  @@index([surveyorId], map: "jobs_surveyorId_fkey")
+  @@index([postcode])
+  @@index([clientName])
+  @@index([clientEmail])
+  @@index([isHistorical, cancelled, stage])
+  @@index([createdAt])
+  @@map("jobs")
+}
+
+model Quote {
+  id          Int         @id @default(autoincrement())
+  reference   String      @unique
+  importedId  String?     @db.VarChar(64)
+  externalSource String?  @db.VarChar(64)
+  externalRef String?     @db.VarChar(128)
+  isHistorical Boolean    @default(false)
+  importBatchId Int?
+  needsReview Boolean     @default(false)
+  jobId       Int?
+  leadId      Int?
+  baseFee     Decimal     @db.Decimal(12, 2)
+  vatRate     Decimal     @default(20) @db.Decimal(5, 2)
+  vatAmount   Decimal     @db.Decimal(12, 2)
+  totalAmount Decimal     @db.Decimal(12, 2)
+  inclusions           String?     @db.Text
+  rateCardId           Int?
+  calculationBreakdown String?     @db.Text
+  status               QuoteStatus @default(DRAFT)
+  validUntil           DateTime?
+  sentAt               DateTime?
+  sentById             Int?
+  acceptedAt           DateTime?
+  deletedAt            DateTime?
+  deletedById          Int?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+  job                  Job?        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  lead                 Lead?       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  deletedBy            User?       @relation("DeletedQuotes", fields: [deletedById], references: [id], onDelete: SetNull)
+  sentBy               User?       @relation("SentQuotes", fields: [sentById], references: [id], onDelete: SetNull)
+  rateCard             RateCard?   @relation(fields: [rateCardId], references: [id], onDelete: SetNull)
+
+  @@unique([externalSource, externalRef])
+  @@index([importBatchId])
+  @@index([isHistorical])
+  @@index([jobId], map: "quotes_jobId_fkey")
+  @@index([leadId], map: "quotes_leadId_fkey")
+  @@index([rateCardId], map: "quotes_rateCardId_fkey")
+  @@index([deletedAt])
+  @@index([importedId])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([sentAt])
+  @@index([acceptedAt])
+  @@index([sentById])
+  @@map("quotes")
+}
+
+model Term {
+  id              Int       @id @default(autoincrement())
+  reference       String    @unique
+  jobId           Int
+  clientName      String
+  clientEmail     String
+  documentTitle   String    @default("RICS Standard Terms of Engagement")
+  templateId      String?
+  templateVersion String?
+  content         String    @db.LongText
+  signed          Boolean   @default(false)
+  signatureData   String?   @db.Text
+  signedAt        DateTime?
+  signerIp        String?
+  signerUserAgent String?
+  tamperAuditHash              String?
+  confirmationsJson            Json?
+  earlyStartRequested          Boolean   @default(false)
+  earlyStartRequestedAt        DateTime?
+  earlyStartIp                 String?   @db.VarChar(64)
+  customerOrderFieldsJson      Json?
+  valuationScheduleSnapshotJson Json?
+  sentAt                       DateTime?
+  createdAt                    DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  job             Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  /// One active (non-superseded) term per job enforced at app-layer in termsAndDocumentsController.
+  /// A partial unique index (WHERE documentTitle NOT LIKE '[SUPERSEDED]%') cannot be expressed in
+  /// Prisma DSL (MySQL partial indexes are not yet supported by prisma migrate).
+  /// App-layer guard: before create, check term.findFirst({ where: { jobId, NOT: { documentTitle: { startsWith: '[SUPERSEDED]' } } } }).
+  @@index([jobId], map: "terms_jobId_fkey")
+  @@index([signed, signedAt])
+  @@index([sentAt])
+  @@map("terms")
+}
+
+model Invoice {
+  id                    Int           @id @default(autoincrement())
+  invoiceNumber         String        @unique
+  jobId                 Int
+  clientName            String
+  clientEmail           String
+  subtotal              Decimal       @db.Decimal(12, 2)
+  vatAmount             Decimal       @db.Decimal(12, 2)
+  total                 Decimal       @db.Decimal(12, 2)
+  status                InvoiceStatus @default(PENDING)
+  paymentMethod         String?
+  stripePaymentIntentId String?
+  stripeReceiptUrl      String?
+  bacsReference         String?
+  paidAt                DateTime?
+  requestedAt           DateTime?
+  reminderCount         Int           @default(0)
+  lastReminderAt        DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  job                   Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  payments              Payment[]
+  refunds               Refund[]
+
+  @@index([jobId], map: "invoices_jobId_fkey")
+  @@index([status, createdAt])
+  @@index([paidAt])
+  @@map("invoices")
+}
+
+model Payment {
+  id              Int       @id @default(autoincrement())
+  invoiceId       Int?
+  amount          Decimal   @db.Decimal(12, 2)
+  date            DateTime  @default(now())
+  reference       String?
+  method          String    @default("BACS_TRANSFER")
+  recordedById    Int?
+  proofDocumentId Int?
+  status          String    @default("RECORDED")
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  invoice         Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  recordedBy      User?     @relation("RecordedPayments", fields: [recordedById], references: [id], onDelete: SetNull)
+  proofDocument   Document? @relation(fields: [proofDocumentId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@index([recordedById])
+  @@index([proofDocumentId])
+  @@map("payments")
+}
+
+enum ConversationStatus {
+  OPEN
+  AWAITING_ADMIN
+  AWAITING_CUSTOMER
+  CLOSED
+}
+
+model Conversation {
+  id             Int                @id @default(autoincrement())
+  legacyKey      String?            @unique
+  customerId     Int
+  jobId          Int?
+  subject        String             @default("General Enquiry")
+  assignedToId   Int?
+  status         ConversationStatus @default(OPEN)
+  lastMessageAt  DateTime           @default(now())
+  lastReminderAt DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  customer       User               @relation("CustomerConversations", fields: [customerId], references: [id], onDelete: Cascade)
+  job            Job?               @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  assignedTo     User?              @relation("AssignedConversations", fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages       Message[]
+
+  @@index([customerId])
+  @@index([jobId])
+  @@index([assignedToId])
+  @@index([status])
+  @@index([lastMessageAt])
+  @@map("conversations")
+}
+
+model Message {
+  id                   Int           @id @default(autoincrement())
+  conversationId       String
+  conversationRefId    Int?
+  jobId                Int?
+  senderId             Int?
+  senderName           String
+  role                 String        @default("admin")
+  content              String        @db.Text
+  attachmentDocumentId Int?
+  readByAdmin          Boolean       @default(false)
+  readByCustomer       Boolean       @default(false)
+  createdAt            DateTime      @default(now())
+  conversation         Conversation? @relation(fields: [conversationRefId], references: [id], onDelete: SetNull)
+  job                  Job?          @relation(fields: [jobId], references: [id])
+  sender               User?         @relation(fields: [senderId], references: [id])
+  attachmentDocument   Document?     @relation("MessageAttachments", fields: [attachmentDocumentId], references: [id], onDelete: SetNull)
+
+  @@index([jobId], map: "messages_jobId_fkey")
+  @@index([senderId], map: "messages_senderId_fkey")
+  @@index([conversationRefId])
+  @@index([attachmentDocumentId])
+  @@map("messages")
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  jobId     Int?
+  userId    Int?
+  action    String
+  details   String?  @db.Text
+  ipAddress String?
+  createdAt DateTime @default(now())
+  job       Job?     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@index([jobId], map: "audit_logs_jobId_fkey")
+  @@index([userId], map: "audit_logs_userId_fkey")
+  @@map("audit_logs")
+}
+
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model SystemSetting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String   @db.Text
+  category  String   @default("GENERAL")
+  updatedAt DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+model CustomerReview {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  jobId      Int?
+  rating     Int      @default(5)
+  title      String?
+  reviewText String   @db.Text
+  platform   String   @default("TRUSTPILOT")
+  verified   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  job        Job?     @relation(fields: [jobId], references: [id])
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([jobId], map: "customer_reviews_jobId_fkey")
+  @@index([userId], map: "customer_reviews_userId_fkey")
+  @@map("customer_reviews")
+}
+
+model SupportTicket {
+  id        Int      @id @default(autoincrement())
+  ticketNo  String   @unique
+  userId    Int
+  jobId     Int?
+  subject   String
+  message   String   @db.Text
+  category  String   @default("SURVEY_QUERY")
+  status    String   @default("OPEN")
+  priority  String   @default("NORMAL")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  job       Job?     @relation(fields: [jobId], references: [id])
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([jobId], map: "support_tickets_jobId_fkey")
+  @@index([userId], map: "support_tickets_userId_fkey")
+  @@map("support_tickets")
+}
+
+model Notification {
+  id          Int       @id @default(autoincrement())
+  userId      Int?
+  role        Role?
+  title       String
+  desc        String    @db.Text
+  type        String    @default("booking")
+  amount      String?
+  link        String?
+  read        Boolean   @default(false)
+  dismissedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "notifications_userId_fkey")
+  @@index([dismissedAt])
+  @@map("notifications")
+}
+
+enum Role {
+  ADMIN
+  SURVEYOR
+  CUSTOMER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  PENDING
+}
+
+enum JobStage {
+  ENQUIRY
+  QUOTE_ISSUED
+  QUOTE_ACCEPTED
+  TERMS_SIGNED
+  PAID
+  BOOKED
+  INSPECTED
+  DRAFTING
+  QA_REVIEW
+  COMPLETE
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUOTE_SENT
+  CONVERTED
+  LOST
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  SUPERSEDED
+}
+
+enum InvoiceStatus {
+  PENDING
+  CLAIMED
+  PAID
+  CANCELLED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum DocumentType {
+  REPORT_DRAFT
+  REPORT_FINAL
+  INVOICE
+  RECEIPT
+  CREDIT_NOTE
+  SIGNED_TERMS
+  SITE_PHOTO
+  PAYMENT_PROOF
+  MESSAGE_ATTACHMENT
+}
+
+model Document {
+  id                Int          @id @default(autoincrement())
+  jobId             Int?
+  type              DocumentType
+  storagePath       String
+  originalName      String
+  mime              String
+  size              Int
+  uploadedById      Int?
+  visibleToCustomer Boolean      @default(false)
+  version           Int          @default(1)
+  caption           String?
+  element           String?
+  createdAt         DateTime     @default(now())
+  job               Job?         @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  uploadedBy        User?        @relation("UploadedDocuments", fields: [uploadedById], references: [id], onDelete: SetNull)
+  payments          Payment[]
+  reportVersions    ReportVersion[]
+  messageAttachments Message[]     @relation("MessageAttachments")
+
+  @@index([jobId])
+  @@index([uploadedById])
+  @@index([type])
+  @@map("documents")
+}
+
+enum ReportStatus {
+  DRAFT
+  SUBMITTED
+  QA_REJECTED
+  QA_APPROVED
+  RELEASED
+}
+
+model ReportVersion {
+  id            Int          @id @default(autoincrement())
+  jobId         Int
+  version       Int
+  documentId    Int
+  status        ReportStatus @default(SUBMITTED)
+  submittedById Int?
+  reviewedById  Int?
+  reviewNotes   String?      @db.Text
+  submittedAt   DateTime     @default(now())
+  reviewedAt    DateTime?
+  releasedAt    DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  job           Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  document      Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  submittedBy   User?        @relation("SubmittedReports", fields: [submittedById], references: [id], onDelete: SetNull)
+  reviewedBy    User?        @relation("ReviewedReports", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([jobId, version])
+  @@index([jobId])
+  @@index([documentId])
+  @@index([releasedAt])
+  @@map("report_versions")
+}
+
+model RateCard {
+  id           Int       @id @default(autoincrement())
+  service      String
+  propertyType String    @default("all")
+  bedroomsMin  Int       @default(1)
+  bedroomsMax  Int       @default(10)
+  valueBandMin Decimal?  @db.Decimal(12, 2)
+  valueBandMax Decimal?  @db.Decimal(12, 2)
+  ageBand      String?   @default("all")
+  baseFee      Decimal   @db.Decimal(12, 2)
+  inclusions   String?   @db.Text
+  active       Boolean   @default(true)
+  validFrom    DateTime  @default(now())
+  validTo      DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  quotes       Quote[]
+
+  @@index([service, propertyType, active])
+  @@map("rate_cards")
+}
+
+model PricingRule {
+  id            Int      @id @default(autoincrement())
+  name          String
+  ruleType      String
+  matchValue    String?
+  surchargeType String   @default("FIXED")
+  amount        Decimal  @db.Decimal(12, 2)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([ruleType, active])
+  @@map("pricing_rules")
+}
+
+model Availability {
+  id         Int      @id @default(autoincrement())
+  surveyorId Int
+  weekday    Int
+  startTime  String
+  endTime    String
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  surveyor   User     @relation("SurveyorAvailabilities", fields: [surveyorId], references: [id], onDelete: Cascade)
+
+  @@unique([surveyorId, weekday, startTime, endTime])
+  @@index([surveyorId, weekday])
+  @@map("availabilities")
+}
+
+model TimeOff {
+  id         Int      @id @default(autoincrement())
+  surveyorId Int
+  from       DateTime
+  to         DateTime
+  reason     String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  surveyor   User     @relation("SurveyorTimeOffs", fields: [surveyorId], references: [id], onDelete: Cascade)
+
+  @@index([surveyorId, from, to])
+  @@map("time_offs")
+}
+
+model Appointment {
+  id          Int      @id @default(autoincrement())
+  jobId       Int
+  surveyorId  Int
+  start       DateTime
+  end         DateTime
+  status      String   @default("SCHEDULED")
+  createdById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  surveyor    User     @relation("SurveyorAppointments", fields: [surveyorId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation("CreatedAppointments", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([surveyorId, start])
+  @@index([jobId])
+  @@index([surveyorId, start, end, status])
+  @@map("appointments")
+}
+
+model EmailLog {
+  id             Int       @id @default(autoincrement())
+  jobId          Int?
+  leadId         Int?
+  appointmentId  Int?
+  recipientEmail String
+  recipientRole  String?
+  templateKey    String
+  dedupeKey      String    @unique
+  status         String    @default("SENT")
+  provider       String?   @db.VarChar(32)
+  providerId     String?
+  subject        String?
+  htmlBody       String?   @db.LongText
+  errorMessage   String?   @db.Text
+  sentAt         DateTime  @default(now())
+  deliveredAt    DateTime?
+  openedAt       DateTime?
+  clickedAt      DateTime?
+  bouncedAt      DateTime?
+  complainedAt   DateTime?
+
+  @@index([jobId])
+  @@index([leadId])
+  @@index([appointmentId])
+  @@index([providerId])
+  @@index([recipientEmail])
+  @@index([status])
+  @@index([sentAt])
+  @@index([templateKey, sentAt])
+  @@map("email_logs")
+}
+
+model BookingChangeRequest {
+  id            Int       @id @default(autoincrement())
+  jobId         Int
+  appointmentId Int?
+  customerId    Int
+  requestType   String
+  reason        String    @db.Text
+  preferredDate String?
+  preferredTime String?
+  status        String    @default("PENDING")
+  reviewedById  Int?
+  reviewedAt    DateTime?
+  adminNotes    String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  job           Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  customer      User      @relation("CustomerChangeRequests", fields: [customerId], references: [id], onDelete: Cascade)
+  reviewedBy    User?     @relation("ReviewedChangeRequests", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([jobId, status])
+  @@index([customerId])
+  @@map("booking_change_requests")
+}
+
+model Refund {
+  id              Int       @id @default(autoincrement())
+  creditNoteNo    String    @unique
+  jobId           Int
+  invoiceId       Int
+  amount          Decimal   @db.Decimal(12, 2)
+  reason          String    @db.Text
+  status          String    @default("PENDING")
+  bankReference   String?
+  refundDate      DateTime?
+  recordedById    Int
+  creditNoteDocId Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  job             Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  invoice         Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  recordedBy      User      @relation("RecordedRefunds", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([jobId])
+  @@index([invoiceId])
+  @@map("refunds")
+}
+
+model SiteVisit {
+  id          Int       @id @default(autoincrement())
+  jobId       Int       @unique
+  surveyorId  Int
+  arrivedAt   DateTime?
+  completedAt DateTime?
+  geoLat      Float?
+  geoLng      Float?
+  geoConsent  Boolean   @default(false)
+  notes       String?   @db.Text
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  job         Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  surveyor    User      @relation("SurveyorSiteVisits", fields: [surveyorId], references: [id], onDelete: Cascade)
+
+  @@index([surveyorId])
+  @@map("site_visits")
+}
+
+model SurveyNote {
+  id         Int      @id @default(autoincrement())
+  jobId      Int
+  surveyorId Int
+  section    String
+  text       String   @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  job        Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  surveyor   User     @relation("SurveyorNotes", fields: [surveyorId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([surveyorId])
+  @@map("survey_notes")
+}
+
+model FollowUp {
+  id           Int       @id @default(autoincrement())
+  leadId       Int?
+  jobId        Int?
+  dueAt        DateTime
+  note         String    @db.Text
+  assignedToId Int?
+  doneAt       DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lead         Lead?     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  job          Job?      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  assignedTo   User?     @relation("AssignedFollowUps", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([dueAt, doneAt])
+  @@index([leadId])
+  @@index([jobId])
+  @@map("follow_ups")
+}
+
+model ReviewInvitation {
+  id             Int       @id @default(autoincrement())
+  jobId          Int       @unique
+  customerId     Int?
+  token          String    @unique
+  scheduledFor   DateTime
+  sentAt         DateTime?
+  reminderCount  Int       @default(0)
+  lastReminderAt DateTime?
+  clickedAt      DateTime?
+  optedOut       Boolean   @default(false)
+  status         String    @default("SCHEDULED")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  job            Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  customer       User?     @relation("CustomerReviewInvitations", fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([scheduledFor, status])
+  @@index([customerId])
+  @@map("review_invitations")
+}
+
+model CallRequest {
+  id            Int      @id @default(autoincrement())
+  jobId         Int
+  customerId    Int
+  surveyorId    Int?
+  customerPhone String
+  preferredTime String?
+  notes         String?  @db.Text
+  status        String   @default("PENDING")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  job           Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  customer      User     @relation("CustomerCallRequests", fields: [customerId], references: [id], onDelete: Cascade)
+  surveyor      User?    @relation("SurveyorCallRequests", fields: [surveyorId], references: [id], onDelete: SetNull)
+
+  @@index([jobId])
+  @@index([surveyorId, status])
+  @@map("call_requests")
+}
+
+model PropertyIntelligenceCache {
+  id          Int      @id @default(autoincrement())
+  postcode    String   @db.VarChar(16)
+  providerKey String   @db.VarChar(64)
+  payloadJson Json
+  dataAsOf    String?  @db.VarChar(64)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([postcode, providerKey])
+  @@index([expiresAt])
+  @@map("property_intelligence_cache")
+}
+
+model PropertyIntelligenceLog {
+  id              Int      @id @default(autoincrement())
+  postcodePrefix  String   @db.VarChar(8)
+  providersLoaded Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("property_intelligence_logs")
+}
+
+model NewsItem {
+  id          Int       @id @default(autoincrement())
+  slug        String?   @unique @db.VarChar(191)
+  kind        String    @default("FEED") @db.VarChar(32)
+  category    String    @default("MARKET") @db.VarChar(32)
+  title       String    @db.VarChar(255)
+  excerpt     String    @db.VarChar(300)
+  body        String?   @db.Text
+  author      String?   @db.VarChar(120)
+  sourceName  String?   @db.VarChar(120)
+  sourceUrl   String?   @db.VarChar(500)
+  dedupeKey   String    @unique @db.VarChar(191)
+  status      String    @default("APPROVED") @db.VarChar(24)
+  publishedAt DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, category, publishedAt])
+  @@map("news_items")
+}
+
+model JobNote {
+  id         Int      @id @default(autoincrement())
+  jobId      Int
+  authorId   Int?
+  authorName String
+  noteType   String   @default("INTERNAL") @db.VarChar(24)
+  content    String   @db.Text
+  createdAt  DateTime @default(now())
+  job        Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  author     User?    @relation("JobNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([jobId])
+  @@index([authorId])
+  @@map("job_notes")
+}
+
+model Contact {
+  id          Int      @id @default(autoincrement())
+  name        String
+  email       String?
+  phone       String?
+  type        String   @default("CLIENT") @db.VarChar(32)
+  companyId   Int?
+  notes       String?  @db.Text
+  importBatchId Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  primaryJobs Job[]    @relation("PrimaryContactJobs")
+  agentJobs   Job[]    @relation("AgentContactJobs")
+
+  @@index([email])
+  @@index([phone])
+  @@index([name])
+  @@index([companyId])
+  @@map("contacts")
+}
+
+model Property {
+  id           Int      @id @default(autoincrement())
+  addressLine1 String
+  addressLine2 String?
+  town         String?
+  postcode     String   @db.VarChar(16)
+  uprn         String?  @db.VarChar(32)
+  importBatchId Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  jobs         Job[]    @relation("PropertyJobs")
+
+  @@index([postcode])
+  @@index([addressLine1])
+  @@map("properties")
+}
+
+model UserPreference {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  scope       String   @default("QUOTES_TABLE") @db.VarChar(64)
+  name        String   @db.VarChar(120)
+  filtersJson Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation("UserPreferences", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, scope])
+  @@map("user_preferences")
+}
+
+model ImportBatch {
+  id            Int       @id @default(autoincrement())
+  fileName      String
+  source        String    @default("SurveyBooker") @db.VarChar(64)
+  totalRows     Int       @default(0)
+  insertedCount Int       @default(0)
+  skippedCount  Int       @default(0)
+  warningCount  Int       @default(0)
+  status        String    @default("RUNNING") @db.VarChar(32)
+  createdBy     String?
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  notes         String?   @db.Text
+
+  @@map("import_batches")
+}
+
+model EmailTemplate {
+  id          Int      @id @default(autoincrement())
+  stageKey    String   @unique @db.VarChar(64)
+  name        String   @db.VarChar(120)
+  subject     String   @db.VarChar(255)
+  bodyHtml    String   @db.LongText
+  enabled     Boolean  @default(true)
+  updatedById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("email_templates")
+}
+
+model ActivityEvent {
+  id        Int      @id @default(autoincrement())
+  jobId     Int?
+  leadId    Int?
+  type      String   @db.VarChar(64)
+  actorType String   @db.VarChar(24)
+  actorId   Int?
+  summary   String   @db.VarChar(500)
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([jobId, createdAt])
+  @@index([leadId, createdAt])
+  @@index([type])
+  @@map("activity_events")
+}
+
+model TermsTemplateVersion {
+  id             Int       @id @default(autoincrement())
+  templateId     String    @db.VarChar(80)
+  title          String    @db.VarChar(255)
+  sourceFileName String    @db.VarChar(255)
+  sourceFilePath String    @db.VarChar(500)
+  fileHash       String    @db.VarChar(64)
+  versionNumber  Int       @default(1)
+  versionLabel   String    @db.VarChar(64)
+  effectiveDate  String    @db.VarChar(32)
+  status         String    @default("DRAFT") @db.VarChar(24)
+  contentText    String    @db.LongText
+  contentHtml           String?   @db.LongText
+  sectionsJson          Json?
+  approvalChecklistJson Json?
+  archived              Boolean   @default(false)
+  approvedById          Int?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([templateId, versionNumber])
+  @@index([templateId, status])
+  @@index([fileHash])
+  @@map("terms_template_versions")
+}
+
+model StageEmailAttachment {
+  id           Int      @id @default(autoincrement())
+  serviceSlug  String   @db.VarChar(48)
+  originalName String   @db.VarChar(255)
+  storedName   String   @db.VarChar(255)
+  storagePath  String   @db.VarChar(500)
+  sizeBytes    Int
+  mimeType     String   @default("application/pdf") @db.VarChar(100)
+  uploadedById Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([serviceSlug])
+  @@map("stage_email_attachments")
+}
