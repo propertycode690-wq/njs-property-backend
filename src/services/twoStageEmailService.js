@@ -1045,6 +1045,11 @@ export async function renderStage2QuoteEmail({
   const subject = renderTemplateStrict(tpl.subject, vars);
 
   const isAlreadyValuation = safeService.toLowerCase().includes('valuation');
+  const attachments = await loadServiceAttachmentsAsync(safeService).catch(() => []);
+  const sampleAttachmentNote =
+    attachments.length > 0
+      ? `<p style="margin:0 0 14px;color:#334155;font-size:13px;line-height:1.6;">We have attached a sample report for your reference.</p>`
+      : '';
   const combinedTotal = resolvedTotal + 120;
   const netDisplay =
     resolvedBase !== null
@@ -1122,6 +1127,8 @@ export async function renderStage2QuoteEmail({
       </a>
     </p>
 
+    ${sampleAttachmentNote}
+
     <div style="background:#0B1F4D;color:#ffffff;border-radius:12px;padding:14px 16px;text-align:center;margin-top:18px;">
       <div style="font-size:13px;font-weight:800;color:#fde68a;margin-bottom:4px;">Ready to book your survey date?</div>
       <div style="font-size:12px;color:#e2e8f0;line-height:1.5;">
@@ -1136,7 +1143,7 @@ export async function renderStage2QuoteEmail({
     subject,
     bodyHtml,
     html,
-    attachments: [],
+    attachments,
     totalAmount: resolvedTotal,
     vatLabel,
   };
