@@ -463,6 +463,19 @@ function classifyEmailType(templateKey = '') {
   return templateKey || 'Email';
 }
 
+export function resolveSentLogDisplayStatus(row = {}) {
+  const raw = String(row?.status || '').trim().toUpperCase();
+  if (raw === 'FAILED') return 'Failed';
+  if (raw === 'COMPLAINED' || row?.complainedAt) return 'Complained';
+  if (raw === 'BOUNCED' || row?.bouncedAt) return 'Bounced';
+  if (raw === 'QUEUED') return 'Queued';
+  if (raw === 'CLICKED' || row?.clickedAt) return 'Clicked';
+  if (raw === 'OPENED' || row?.openedAt) return 'Opened';
+  if (raw === 'DELIVERED' || row?.deliveredAt) return 'Delivered';
+  if (raw === 'SENT') return 'Sent';
+  return raw || 'Unknown';
+}
+
 export async function getSentLog({
   range = '30d',
   from,
@@ -492,11 +505,38 @@ export async function getSentLog({
 
   if (search && String(search).trim()) {
     const q = String(search).trim();
+    const [matchedLeads, matchedJobs] = await Promise.all([
+      prisma.lead.findMany({
+        where: {
+          OR: [
+            { clientName: { contains: q } },
+            { reference: { contains: q } },
+          ],
+        },
+        select: { id: true },
+        take: 500,
+      }),
+      prisma.job.findMany({
+        where: {
+          OR: [
+            { clientName: { contains: q } },
+            { reference: { contains: q } },
+          ],
+        },
+        select: { id: true },
+        take: 500,
+      }),
+    ]);
+    const matchedLeadIds = matchedLeads.map((l) => l.id);
+    const matchedJobIds = matchedJobs.map((j) => j.id);
+
     const searchCond = [
       { recipientEmail: { contains: q } },
       { subject: { contains: q } },
       { templateKey: { contains: q } },
       { dedupeKey: { contains: q } },
+      ...(matchedLeadIds.length ? [{ leadId: { in: matchedLeadIds } }] : []),
+      ...(matchedJobIds.length ? [{ jobId: { in: matchedJobIds } }] : []),
     ];
     if (where.OR) {
       where.AND = [...(where.AND || []), { OR: where.OR }, { OR: searchCond }];
@@ -540,7 +580,11 @@ export async function getSentLog({
   const items = rows.map((r) => {
     const j = r.jobId ? jobMap.get(r.jobId) : null;
     const l = r.leadId ? leadMap.get(r.leadId) : null;
-    const displayStatus = r.openedAt ? 'Opened' : r.deliveredAt ? 'Delivered' : r.status === 'FAILED' ? 'Failed' : 'Sent';
+    const displayStatus = resolveSentLogDisplayStatus(r);
+    const validLeadPostcode = l?.postcode && l.postcode !== 'N/A' ? l.postcode : '';
+    const validJobPostcode = j?.postcode && j.postcode !== 'N/A' ? j.postcode : '';
+    const resolvedPropertyAddress =
+      j?.propertyAddress || l?.propertyAddress || validJobPostcode || validLeadPostcode || '—';
     return {
       id: r.id,
       sentAt: r.sentAt,
@@ -548,9 +592,11 @@ export async function getSentLog({
       templateKey: r.templateKey,
       customer: j?.clientName || l?.clientName || r.recipientEmail,
       recipientEmail: r.recipientEmail,
-      propertyAddress: j?.propertyAddress || l?.propertyAddress || '—',
+      propertyAddress: resolvedPropertyAddress,
       reference: j?.reference || l?.reference || r.dedupeKey,
+      leadId: r.leadId || null,
       jobId: r.jobId || null,
+      provider: r.provider || null,
       sentBy: 'System',
       status: displayStatus,
       rawStatus: r.status,

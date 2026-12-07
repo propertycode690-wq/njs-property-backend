@@ -149,6 +149,24 @@ async function getGmailAccessToken() {
   return cachedGmailToken;
 }
 
+const STAGE_1_WELCOME_TEMPLATE_KEYS = new Set([
+  'STAGE_1_WELCOME',
+  'STAGE_1_WELCOME_VALUATION',
+  'STAGE_1_WELCOME_DAMP',
+  'STAGE_1_WELCOME_SNAGGING',
+  'STAGE_1_WELCOME_EXPERT_WITNESS',
+  'STAGE_1_WELCOME_DEFECT',
+  'STAGE_1_WELCOME_LEVEL_2',
+  'STAGE_1_WELCOME_LEVEL_2_VALUATION',
+  'STAGE_1_WELCOME_LEVEL_3',
+  'STAGE_1_WELCOME_LEVEL_3_VALUATION',
+]);
+
+export const isStage1WelcomeTemplateKey = (templateKey = '') => {
+  const normalized = String(templateKey || '').trim().toUpperCase();
+  return STAGE_1_WELCOME_TEMPLATE_KEYS.has(normalized);
+};
+
 export const sendViaProvider = async ({
   from,
   to,
@@ -161,11 +179,13 @@ export const sendViaProvider = async ({
   templateKey = null,
   recipientRole = null,
   dedupeKey = null,
+  skipLog = false,
 }) => {
   const provider = getActiveEmailProvider();
   const recipients = Array.isArray(to) ? to : [to];
 
   const writeLog = async (result) => {
+    if (skipLog) return null;
     const resolvedTemplateKey = templateKey || 'GENERAL';
     const key =
       dedupeKey ||
@@ -191,7 +211,7 @@ export const sendViaProvider = async ({
         await logActivity({
           jobId,
           leadId,
-          type: resolvedTemplateKey === 'STAGE_1_WELCOME' ? 'WELCOME_EMAIL_SENT' : 'EMAIL_SENT',
+          type: isStage1WelcomeTemplateKey(resolvedTemplateKey) ? 'WELCOME_EMAIL_SENT' : 'EMAIL_SENT',
           actorType: 'SYSTEM',
           summary: `Email (${resolvedTemplateKey}): ${subject}`,
           dedupeKey: `email-${createdLog.id}`,

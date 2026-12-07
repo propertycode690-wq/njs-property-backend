@@ -127,20 +127,45 @@ export const authorizeOwner = (req, res, next) => {
   return next();
 };
 
+const IP_ALLOWLIST_TTL_MS = 30_000;
+let cachedIpAllowlist = { enabled: false, allowedIps: [], expiresAt: 0 };
+
+export const invalidateAdminIpAllowlistCache = () => {
+  cachedIpAllowlist = { enabled: false, allowedIps: [], expiresAt: 0 };
+};
+
 export const enforceAdminIpAllowlist = async (req, res, next) => {
   try {
     if (String(process.env.ADMIN_IP_ALLOWLIST_BYPASS || '').toLowerCase() === 'true') {
       return next();
     }
-    const settingEnabled = await prisma.systemSetting.findUnique({ where: { key: 'admin_ip_allowlist_enabled' } });
-    if (!settingEnabled || String(settingEnabled.value).toLowerCase() !== 'true') {
+    const useCache = String(process.env.NODE_ENV || '').toLowerCase().trim() !== 'test';
+    const now = Date.now();
+    let allowlistConfig;
+
+    if (useCache && now < cachedIpAllowlist.expiresAt) {
+      allowlistConfig = cachedIpAllowlist;
+    } else {
+      const settingEnabled = await prisma.systemSetting.findUnique({ where: { key: 'admin_ip_allowlist_enabled' } });
+      const enabled = Boolean(settingEnabled && String(settingEnabled.value).toLowerCase() === 'true');
+      let allowedIps = [];
+      if (enabled) {
+        const settingList = await prisma.systemSetting.findUnique({ where: { key: 'admin_ip_allowlist' } });
+        allowedIps = String(settingList?.value || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      allowlistConfig = { enabled, allowedIps, expiresAt: now + IP_ALLOWLIST_TTL_MS };
+      if (useCache) {
+        cachedIpAllowlist = allowlistConfig;
+      }
+    }
+
+    if (!allowlistConfig.enabled) {
       return next();
     }
-    const settingList = await prisma.systemSetting.findUnique({ where: { key: 'admin_ip_allowlist' } });
-    const allowedIps = String(settingList?.value || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const allowedIps = [...allowlistConfig.allowedIps];
     const emergencyIp = (process.env.ADMIN_EMERGENCY_IP || '').trim();
     if (emergencyIp) allowedIps.push(emergencyIp);
 

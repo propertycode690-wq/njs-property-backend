@@ -113,8 +113,6 @@ export const getTermsToSign = async (req, res, next) => {
 
     let resultTerm = term;
     if (term) {
-      // Only advance to signed if term itself is signed or job has already passed booking into inspection/report
-      const isJobAdvanced = ['BOOKED', 'INSPECTED', 'DRAFTING', 'QA_REVIEW', 'COMPLETE'].includes(term.job?.stage);
       const signedDoc = await prisma.document.findFirst({
         where: { jobId: term.jobId, type: 'SIGNED_TERMS', visibleToCustomer: true },
         select: { id: true },
@@ -127,7 +125,8 @@ export const getTermsToSign = async (req, res, next) => {
         content: cleanContent,
         sections: parsedSections,
         requiredConfirmations: REQUIRED_CONFIRMATIONS,
-        signed: Boolean(term.signed || isJobAdvanced),
+        // Never assume an advanced job stage means Terms are signed; rely strictly on DB term.signed.
+        signed: Boolean(term.signed),
         signedPdfUrl: signedDoc ? buildDocumentDownloadUrl(signedDoc.id) : null,
         customerFields: {
           customerPhone: term.job?.clientPhone || '',

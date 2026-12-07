@@ -290,6 +290,18 @@ export const ingestNormalizedLsdLead = async (rawPayload, { ingestionChannel = '
     phone: normalized.clientPhone || '',
   }).catch((e) => console.error('[ensureCustomerUser LSD error]:', e.message));
 
+  // 3b. Send Stage 1 Welcome Email + sample report PDF (unless LSD_TEST_MODE=true)
+  let emailSent = false;
+  const isTestEnv = String(process.env.LSD_TEST_MODE || '').toLowerCase() === 'true';
+  if (!isTestEnv && normalized.clientEmail && EMAIL_RX.test(normalized.clientEmail)) {
+    const welcomeRes = await sendStage1WelcomeEmail({ lead }).catch((err) => ({
+      sent: false,
+      skipped: true,
+      error: err.message,
+    }));
+    emailSent = Boolean(welcomeRes?.sent === true);
+  }
+
   // 4. Attach notes if provided
   if (normalized.notes) {
     await prisma.callLog
@@ -328,6 +340,7 @@ export const ingestNormalizedLsdLead = async (rawPayload, { ingestionChannel = '
     duplicate: false,
     duplicateReason: null,
     reference,
+    emailSent,
     notification: notifResult,
   };
 };
@@ -573,10 +586,11 @@ export const ingestLsdWebhookV02 = async (rawPayload = {}) => {
         }).catch((e) => console.error('[ensureCustomerUser LSD v0.2 error]:', e.message));
 
         const welcomeRes = await sendStage1WelcomeEmail({ lead }).catch((err) => ({
+          sent: false,
           skipped: true,
           error: err.message,
         }));
-        emailSent = Boolean(welcomeRes && !welcomeRes.skipped && !welcomeRes.error);
+        emailSent = Boolean(welcomeRes?.sent === true);
       }
     }
   }

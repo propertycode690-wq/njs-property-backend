@@ -373,6 +373,7 @@ export const previewTermsAgreement = async (req, res, next) => {
 export const resendTermsAgreement = async (req, res, next) => {
   try {
     const termId = parseInt(req.params.id, 10);
+    const { clientEmail: overrideEmail, clientName: overrideName } = req.body || {};
     const term = await prisma.term.findUnique({
       where: { id: termId },
       include: { job: true },
@@ -380,13 +381,14 @@ export const resendTermsAgreement = async (req, res, next) => {
     if (!term) {
       throw ApiError.notFound('Terms agreement not found');
     }
-    const recipientEmail = term.clientEmail || term.job?.clientEmail;
+    const recipientEmail = (overrideEmail || term.clientEmail || term.job?.clientEmail || '').trim();
     if (!recipientEmail || !recipientEmail.includes('@')) {
       throw ApiError.badRequest('Client email is required to resend terms');
     }
+    const resolvedClientName = (overrideName || term.clientName || term.job?.clientName || 'Valued Client').trim();
     const emailRes = await sendTermsProposalEmail({
       to: recipientEmail,
-      clientName: term.clientName || term.job?.clientName || 'Valued Client',
+      clientName: resolvedClientName,
       jobRef: term.job?.reference || term.reference,
       propertyAddress: term.job?.propertyAddress || 'Subject Property',
       surveyType: term.job?.serviceType || 'RICS Property Survey',
@@ -404,17 +406,37 @@ export const resendTermsAgreement = async (req, res, next) => {
 
 export const issueTermsAgreement = async (req, res, next) => {
   try {
-    const { jobId, documentTitle, templateId, clientName, clientEmail } = req.body;
+    const {
+      jobId,
+      documentTitle,
+      templateId,
+      serviceType,
+      clientName,
+      clientEmail,
+      clientPhone,
+      propertyAddress,
+      postcode,
+      baseFee,
+    } = req.body;
 
     let job = null;
-    if (jobId) {
-      job = await prisma.job.findUnique({
-        where: { id: parseInt(jobId) },
-        include: {
-          surveyor: { select: { name: true } },
-          quotes: { orderBy: { createdAt: 'desc' }, take: 1 },
-        },
-      });
+    if (jobId !== undefined && jobId !== null && String(jobId).trim() !== '') {
+      const numericId = Number(jobId);
+      const jobInclude = {
+        surveyor: { select: { name: true } },
+        quotes: { orderBy: { createdAt: 'desc' }, take: 1 },
+      };
+      if (Number.isInteger(numericId) && numericId > 0) {
+        job = await prisma.job.findUnique({
+          where: { id: numericId },
+          include: jobInclude,
+        });
+      } else {
+        job = await prisma.job.findFirst({
+          where: { reference: String(jobId).trim() },
+          include: jobInclude,
+        });
+      }
     }
 
     if (!job) {
@@ -424,16 +446,15 @@ export const issueTermsAgreement = async (req, res, next) => {
     const acceptedQuote = await prisma.quote.findFirst({
       where: { jobId: job.id, status: 'ACCEPTED' },
     });
-    if (!acceptedQuote) {
-      throw ApiError.badRequest('Cannot dispatch Terms of Engagement before a quotation has been accepted.');
-    }
+    const quoteForTerms =
+      acceptedQuote ||
+      job.quotes?.[0] ||
+      (baseFee && Number(baseFee) > 0 ? { totalAmount: Number(baseFee) * 1.2 } : null);
 
-    const recipientEmail = clientEmail || job.clientEmail;
-    if (!recipientEmail) {
-      throw ApiError.badRequest('Client email is required to dispatch terms.');
+    const recipientEmail = (clientEmail || job.clientEmail || '').trim();
+    if (!recipientEmail || !recipientEmail.includes('@')) {
+      throw ApiError.badRequest('Valid client email is required to dispatch terms.');
     }
-
-    const reference = await generateTermReference();
 
     // App-layer uniqueness guard: one active term per job (non-superseded)
     const existingActiveTerm = await prisma.term.findFirst({
@@ -443,14 +464,48 @@ export const issueTermsAgreement = async (req, res, next) => {
       },
     });
     if (existingActiveTerm) {
-      throw ApiError.conflict(`An active term already exists for this job (${existingActiveTerm.reference}). Supersede it before creating a new one.`);
+      if (!existingActiveTerm.signed) {
+        const resendRes = await sendTermsProposalEmail({
+          to: recipientEmail,
+          clientName: (clientName || existingActiveTerm.clientName || job.clientName || 'Valued Client').trim(),
+          jobRef: job.reference,
+          propertyAddress: propertyAddress || job.propertyAddress,
+          surveyType: serviceType || job.serviceType,
+          documentTitle: existingActiveTerm.documentTitle,
+        });
+        return ApiResponse.success(
+          res,
+          {
+            term: existingActiveTerm,
+            emailSent: Boolean(resendRes?.success),
+            emailError: resendRes?.error || null,
+            resent: true,
+          },
+          resendRes?.success
+            ? 'Existing unsigned Terms of Engagement resent to customer'
+            : `Existing Terms found (Email delivery failed: ${resendRes?.error || 'not configured'})`
+        );
+      }
+      throw ApiError.conflict(`An active signed term already exists for this job (${existingActiveTerm.reference}). Supersede it before creating a new one.`);
     }
 
+    const reference = await generateTermReference();
+
+    const effectiveJob = {
+      ...job,
+      clientName: clientName || job.clientName,
+      clientEmail: recipientEmail,
+      clientPhone: clientPhone || job.clientPhone,
+      propertyAddress: propertyAddress || job.propertyAddress,
+      postcode: postcode || job.postcode,
+      serviceType: serviceType || job.serviceType,
+    };
+
     const rendered = await renderTermsFromTemplate({
-      serviceType: job.serviceType,
+      serviceType: effectiveJob.serviceType,
       templateId: templateId || null,
-      job,
-      quote: acceptedQuote,
+      job: effectiveJob,
+      quote: quoteForTerms,
       strict: true,
       preferApproved: true,
     });

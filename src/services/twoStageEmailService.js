@@ -10,7 +10,7 @@ import {
   getFrontendBaseUrl,
   handleUnconfiguredOrFailedEmail,
 } from './emailService.js';
-import { sendViaProvider } from './emailProvider.js';
+import { sendViaProvider, maskSensitiveLinks } from './emailProvider.js';
 import { getCompanyConfig } from '../config/companyConfig.js';
 import { ensureCustomerUser, generateActivationToken } from './customerUserService.js';
 import { STORAGE_ROOT } from '../utils/fileStorage.js';
@@ -457,6 +457,73 @@ export async function wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome = f
   `;
 }
 
+const inFlightStageEmailKeys = new Set();
+
+async function upsertFailedStageEmailLog({
+  dedupeKey,
+  leadId = null,
+  jobId = null,
+  to,
+  templateKey,
+  provider = 'dispatch_blocked',
+  subject = null,
+  errorMessage,
+}) {
+  if (!to || !dedupeKey) return { emailLogId: null, deduplicated: false };
+
+  try {
+    const existing = await prisma.emailLog.findUnique({ where: { dedupeKey } });
+    if (existing) {
+      if (existing.status !== 'FAILED') {
+        return { emailLogId: existing.id, deduplicated: true };
+      }
+      const updated = await prisma.emailLog.update({
+        where: { id: existing.id },
+        data: {
+          leadId: leadId ?? existing.leadId,
+          jobId: jobId ?? existing.jobId,
+          recipientEmail: to,
+          recipientRole: 'CUSTOMER',
+          templateKey,
+          status: 'FAILED',
+          provider,
+          providerId: null,
+          subject,
+          htmlBody: null,
+          errorMessage,
+          sentAt: new Date(),
+        },
+      });
+      return { emailLogId: updated.id, deduplicated: false };
+    }
+
+    const created = await prisma.emailLog.create({
+      data: {
+        jobId,
+        leadId,
+        recipientEmail: to,
+        recipientRole: 'CUSTOMER',
+        templateKey,
+        dedupeKey,
+        status: 'FAILED',
+        provider,
+        providerId: null,
+        subject,
+        htmlBody: null,
+        errorMessage,
+      },
+    });
+    return { emailLogId: created.id, deduplicated: false };
+  } catch (dbErr) {
+    if (dbErr?.code === 'P2002') {
+      const raced = await prisma.emailLog.findUnique({ where: { dedupeKey } }).catch(() => null);
+      return { emailLogId: raced?.id || null, deduplicated: true };
+    }
+    console.error('[twoStageEmailService EmailLog error]:', dbErr?.message || String(dbErr));
+    return { emailLogId: null, deduplicated: false };
+  }
+}
+
 async function dispatchCustomerStageEmail({
   to,
   subject,
@@ -470,58 +537,183 @@ async function dispatchCustomerStageEmail({
   warningMessage = null,
   useClientWelcomeChrome = false,
 }) {
-  const existingLog = await prisma.emailLog.findUnique({ where: { dedupeKey } });
-  if (existingLog) {
-    return { sent: false, deduplicated: true, emailLogId: existingLog.id };
+  if (inFlightStageEmailKeys.has(dedupeKey)) {
+    return { sent: false, deduplicated: true, inProgress: true };
   }
 
-  const wrappedHtml = await wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome);
+  inFlightStageEmailKeys.add(dedupeKey);
+  let claimedLogId = null;
 
-  const from = process.env.EMAIL_FROM || 'NJS Property Group <info@njspropertygroup.com>';
-  const sendRes = await sendViaProvider({
-    from,
-    to,
-    subject,
-    html: wrappedHtml,
-    replyTo: replyTo || undefined,
-    attachments: attachments.length > 0 ? attachments : undefined,
-    jobId,
-    leadId,
-    templateKey,
-    recipientRole: 'CUSTOMER',
-    dedupeKey,
-  });
+  try {
+    const existingLog = await prisma.emailLog.findUnique({ where: { dedupeKey } });
+    if (existingLog) {
+      if (existingLog.status !== 'FAILED') {
+        return { sent: false, deduplicated: true, emailLogId: existingLog.id };
+      }
 
-  if (!sendRes?.success) {
-    await handleUnconfiguredOrFailedEmail({
-      to,
-      subject,
-      html: wrappedHtml,
-      jobId,
-      isUnconfigured: sendRes?.provider === 'not_configured',
-      error: warningMessage ? `${warningMessage} | ${sendRes?.error || 'Email delivery failed'}` : sendRes?.error,
-    });
-    return {
-      sent: false,
-      loggedFallback: sendRes?.provider === 'not_configured',
-      error: sendRes?.error || 'Email delivery failed',
-      emailLogId: sendRes?.emailLogId || null,
-      attachmentsCount: attachments.length,
-      subject,
-      html: wrappedHtml,
-      warning: warningMessage,
-    };
+      const claim = await prisma.emailLog.updateMany({
+        where: { id: existingLog.id, status: 'FAILED' },
+        data: { status: 'QUEUED', errorMessage: null },
+      });
+      if (!claim || claim.count === 0) {
+        return { sent: false, deduplicated: true, inProgress: true, emailLogId: existingLog.id };
+      }
+      claimedLogId = existingLog.id;
+    } else {
+      try {
+        const lockRow = await prisma.emailLog.create({
+          data: {
+            jobId,
+            leadId,
+            recipientEmail: to,
+            recipientRole: 'CUSTOMER',
+            templateKey,
+            dedupeKey,
+            status: 'QUEUED',
+            provider: 'pending',
+            subject,
+            htmlBody: null,
+            errorMessage: null,
+          },
+        });
+        claimedLogId = lockRow.id;
+      } catch (createErr) {
+        if (createErr?.code === 'P2002') {
+          const raced = await prisma.emailLog.findUnique({ where: { dedupeKey } }).catch(() => null);
+          return { sent: false, deduplicated: true, inProgress: true, emailLogId: raced?.id || null };
+        }
+        throw createErr;
+      }
+    }
+
+    let wrappedHtml = null;
+    try {
+      wrappedHtml = await wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome);
+
+      const from = process.env.EMAIL_FROM || 'NJS Property Group <info@njspropertygroup.com>';
+      const attemptDedupeKey = `${dedupeKey}:attempt:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`;
+      const sendRes = await sendViaProvider({
+        from,
+        to,
+        subject,
+        html: wrappedHtml,
+        replyTo: replyTo || undefined,
+        attachments: attachments.length > 0 ? attachments : undefined,
+        jobId,
+        leadId,
+        templateKey,
+        recipientRole: 'CUSTOMER',
+        dedupeKey: attemptDedupeKey,
+      });
+
+      let finalEmailLogId = claimedLogId;
+      if (sendRes?.emailLogId && sendRes.emailLogId !== claimedLogId) {
+        if (typeof prisma.$transaction === 'function') {
+          await prisma.$transaction([
+            prisma.emailLog.delete({ where: { id: claimedLogId } }),
+            prisma.emailLog.update({
+              where: { id: sendRes.emailLogId },
+              data: { dedupeKey },
+            }),
+          ]);
+        } else {
+          await prisma.emailLog.delete({ where: { id: claimedLogId } });
+          await prisma.emailLog.update({
+            where: { id: sendRes.emailLogId },
+            data: { dedupeKey },
+          });
+        }
+        finalEmailLogId = sendRes.emailLogId;
+      } else {
+        await prisma.emailLog.update({
+          where: { id: claimedLogId },
+          data: {
+            jobId,
+            leadId,
+            recipientEmail: to,
+            recipientRole: 'CUSTOMER',
+            templateKey,
+            status: sendRes?.success ? 'SENT' : 'FAILED',
+            provider: sendRes?.provider || null,
+            providerId: sendRes?.messageId || null,
+            subject,
+            htmlBody: maskSensitiveLinks(wrappedHtml),
+            errorMessage: sendRes?.error || null,
+            sentAt: new Date(),
+          },
+        });
+      }
+
+      if (!sendRes?.success) {
+        await handleUnconfiguredOrFailedEmail({
+          to,
+          subject,
+          html: wrappedHtml,
+          jobId,
+          isUnconfigured: sendRes?.provider === 'not_configured',
+          error: warningMessage ? `${warningMessage} | ${sendRes?.error || 'Email delivery failed'}` : sendRes?.error,
+        });
+        return {
+          sent: false,
+          loggedFallback: sendRes?.provider === 'not_configured',
+          error: sendRes?.error || 'Email delivery failed',
+          emailLogId: finalEmailLogId,
+          attachmentsCount: attachments.length,
+          subject,
+          html: wrappedHtml,
+          warning: warningMessage,
+        };
+      }
+
+      return {
+        sent: true,
+        providerId: sendRes?.messageId || null,
+        emailLogId: finalEmailLogId,
+        attachmentsCount: attachments.length,
+        subject,
+        html: wrappedHtml,
+        warning: warningMessage,
+      };
+    } catch (dispatchErr) {
+      const preErrMsg = `PRE_DISPATCH_ERROR: ${dispatchErr?.message || 'Welcome email dispatch failed'}`;
+      if (claimedLogId) {
+        await prisma.emailLog
+          .update({
+            where: { id: claimedLogId },
+            data: {
+              templateKey,
+              subject,
+              htmlBody: wrappedHtml ? maskSensitiveLinks(wrappedHtml) : null,
+              status: 'FAILED',
+              provider: 'pre_dispatch',
+              providerId: null,
+              errorMessage: preErrMsg,
+              sentAt: new Date(),
+            },
+          })
+          .catch(() => {});
+      }
+      await handleUnconfiguredOrFailedEmail({
+        to,
+        subject,
+        html: wrappedHtml || '',
+        jobId,
+        error: preErrMsg,
+      }).catch(() => {});
+      return {
+        sent: false,
+        preDispatchFailed: true,
+        error: preErrMsg,
+        emailLogId: claimedLogId,
+        attachmentsCount: attachments.length,
+        subject,
+        html: wrappedHtml,
+        warning: warningMessage,
+      };
+    }
+  } finally {
+    inFlightStageEmailKeys.delete(dedupeKey);
   }
-
-  return {
-    sent: true,
-    providerId: sendRes?.messageId || null,
-    emailLogId: sendRes?.emailLogId || null,
-    attachmentsCount: attachments.length,
-    subject,
-    html: wrappedHtml,
-    warning: warningMessage,
-  };
 }
 
 export async function renderWelcomeEmailForService({
@@ -627,87 +819,167 @@ export async function sendStage1WelcomeEmail({ lead, force = false, manualServic
   if (lead.isHistorical && !force) return { skipped: true, reason: 'Historical import suppressed' };
   if (lead.isTestLead && !force) return { skipped: true, reason: 'LSD test lead suppressed' };
 
-  const resolvedSlug = manualServiceSlug || resolveWelcomeServiceSlug(lead.serviceType);
-  let serviceSlug = resolvedSlug;
-  if (!manualServiceSlug && resolvedSlug) {
-    const mapping = await getWelcomeServiceMapping();
-    if (Object.prototype.hasOwnProperty.call(mapping, resolvedSlug)) {
-      serviceSlug = mapping[resolvedSlug];
-    }
-  }
-  if (!serviceSlug || !WELCOME_SERVICE_SPECS[serviceSlug]) {
-    const serviceLabel = lead.serviceType || 'Unknown service';
-    await prisma.notification
-      .create({
-        data: {
-          role: 'ADMIN',
-          title: `Welcome email template missing for ${serviceLabel}`,
-          desc: `No welcome template is approved for "${serviceLabel}" (Lead ${lead.reference || lead.id}). Send a manual welcome email if required.`,
-          type: 'enquiry',
-          link: '/admin/leads',
-        },
-      })
-      .catch(() => {});
-    return { skipped: true, reason: 'NO_APPROVED_TEMPLATE', service: serviceLabel };
-  }
-
-  const spec = WELCOME_SERVICE_SPECS[serviceSlug];
-  const tpl = await getStageTemplate(spec.stageKey);
-  if (!tpl.enabled && !force) return { skipped: true, reason: 'Template disabled' };
-
-  const user = await ensureCustomerUser({
-    email: lead.clientEmail,
-    name: lead.clientName,
-    phone: lead.clientPhone,
-  }).catch(() => null);
-
-  const rendered = await renderWelcomeEmailForService({
-    serviceSlug,
-    lead,
-    user,
-    templateOverride: tpl,
-  });
-
-  let warningMessage = null;
-  if (rendered.missingAttachment) {
-    warningMessage = `Sample report PDF missing for service "${serviceSlug}" — sent without attachment sentence.`;
-    await prisma.notification
-      .create({
-        data: {
-          role: 'ADMIN',
-          title: `Missing sample report attachment (${serviceSlug})`,
-          desc: `Welcome email for ${lead.reference || lead.clientEmail} was sent without a sample report because no PDF is uploaded for "${serviceSlug}".`,
-          type: 'enquiry',
-          link: '/admin/settings',
-        },
-      })
-      .catch(() => {});
-  }
-
   const dedupeKey = force
-    ? `STAGE_1_WELCOME:lead:${lead.id}:resend:${Date.now()}`
+    ? `STAGE_1_WELCOME:lead:${lead.id}:resend:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`
     : `STAGE_1_WELCOME:lead:${lead.id}`;
 
-  const dispatchResult = await dispatchCustomerStageEmail({
-    to: lead.clientEmail,
-    subject: rendered.subject,
-    bodyHtml: rendered.bodyHtml,
-    templateKey: spec.stageKey,
-    dedupeKey,
-    leadId: lead.id,
-    attachments: rendered.attachments,
-    warningMessage,
-    useClientWelcomeChrome: true,
-    ...(lead.source === 'Local Surveyors Direct' && !lead.propertyAddress
-      ? { replyTo: 'info@njspropertygroup.com' }
-      : {}),
-  });
+  let resolvedSlug = null;
+  let serviceSlug = null;
+  let activeSpec = null;
 
-  return {
-    ...dispatchResult,
-    missingAttachment: rendered.missingAttachment,
-    serviceSlug,
-  };
+  try {
+    resolvedSlug = manualServiceSlug || resolveWelcomeServiceSlug(lead.serviceType);
+    serviceSlug = resolvedSlug;
+    if (!manualServiceSlug && resolvedSlug) {
+      const mapping = await getWelcomeServiceMapping();
+      if (Object.prototype.hasOwnProperty.call(mapping, resolvedSlug)) {
+        serviceSlug = mapping[resolvedSlug];
+      }
+    }
+
+    if (!serviceSlug || !WELCOME_SERVICE_SPECS[serviceSlug]) {
+      const serviceLabel = lead.serviceType || 'Unknown service';
+      const blockedReason = `NO_APPROVED_TEMPLATE_FOR_SERVICE: Manual service/template review required for "${serviceLabel}" (Lead ${lead.reference || lead.id}).`;
+      const logResult = await upsertFailedStageEmailLog({
+        dedupeKey,
+        leadId: lead.id || null,
+        to: lead.clientEmail,
+        templateKey: 'STAGE_1_WELCOME_UNMAPPED',
+        provider: 'dispatch_blocked',
+        subject: `Welcome Email Blocked — Manual Service Review Required (${serviceLabel})`,
+        errorMessage: blockedReason,
+      });
+
+      if (!logResult.deduplicated) {
+        await prisma.notification
+          .create({
+            data: {
+              role: 'ADMIN',
+              title: `Manual service/template review required: ${serviceLabel}`,
+              desc: `Welcome email dispatch blocked (NO_APPROVED_TEMPLATE_FOR_SERVICE) for "${serviceLabel}" (Lead ${lead.reference || lead.id}). Lead preserved with needsReview=true; review service mapping or send a manual welcome email.`,
+              type: 'enquiry',
+              link: lead.reference ? `/admin/leads?highlight=${encodeURIComponent(lead.reference)}` : '/admin/leads',
+            },
+          })
+          .catch(() => {});
+      }
+
+      return {
+        sent: false,
+        skipped: true,
+        dispatchBlocked: true,
+        reason: 'NO_APPROVED_TEMPLATE_FOR_SERVICE',
+        service: serviceLabel,
+        error: blockedReason,
+        emailLogId: logResult.emailLogId,
+        deduplicated: logResult.deduplicated,
+      };
+    }
+
+    activeSpec = WELCOME_SERVICE_SPECS[serviceSlug];
+    const tpl = await getStageTemplate(activeSpec.stageKey);
+    if (!tpl.enabled && !force) {
+      const disabledReason = `TEMPLATE_DISABLED: Stage 1 template ${activeSpec.stageKey} is disabled.`;
+      const logResult = await upsertFailedStageEmailLog({
+        dedupeKey,
+        leadId: lead.id || null,
+        to: lead.clientEmail,
+        templateKey: activeSpec.stageKey,
+        provider: 'dispatch_blocked',
+        subject: tpl.subject || activeSpec.subject,
+        errorMessage: disabledReason,
+      });
+      return {
+        sent: false,
+        skipped: true,
+        dispatchBlocked: true,
+        reason: 'Template disabled',
+        error: disabledReason,
+        emailLogId: logResult.emailLogId,
+        deduplicated: logResult.deduplicated,
+      };
+    }
+
+    const user = await ensureCustomerUser({
+      email: lead.clientEmail,
+      name: lead.clientName,
+      phone: lead.clientPhone,
+    }).catch(() => null);
+
+    const rendered = await renderWelcomeEmailForService({
+      serviceSlug,
+      lead,
+      user,
+      templateOverride: tpl,
+    });
+
+    let warningMessage = null;
+    if (rendered.missingAttachment) {
+      warningMessage = `Sample report PDF missing for service "${serviceSlug}" — sent without attachment sentence.`;
+      await prisma.notification
+        .create({
+          data: {
+            role: 'ADMIN',
+            title: `Missing sample report attachment (${serviceSlug})`,
+            desc: `Welcome email for ${lead.reference || lead.clientEmail} was sent without a sample report because no PDF is uploaded for "${serviceSlug}".`,
+            type: 'enquiry',
+            link: '/admin/settings',
+          },
+        })
+        .catch(() => {});
+    }
+
+    const dispatchResult = await dispatchCustomerStageEmail({
+      to: lead.clientEmail,
+      subject: rendered.subject,
+      bodyHtml: rendered.bodyHtml,
+      templateKey: activeSpec.stageKey,
+      dedupeKey,
+      leadId: lead.id,
+      attachments: rendered.attachments,
+      warningMessage,
+      useClientWelcomeChrome: true,
+      ...(lead.source === 'Local Surveyors Direct' && !lead.propertyAddress
+        ? { replyTo: 'info@njspropertygroup.com' }
+        : {}),
+    });
+
+    return {
+      ...dispatchResult,
+      missingAttachment: rendered.missingAttachment,
+      serviceSlug,
+    };
+  } catch (prepErr) {
+    const preErrMsg = `PRE_DISPATCH_ERROR: ${prepErr?.message || 'Welcome email preparation failed'}`;
+    const fallbackTemplateKey = activeSpec?.stageKey || 'STAGE_1_WELCOME';
+    const fallbackSubject = `Welcome Email Preparation Failed (${lead.serviceType || 'Enquiry'})`;
+    const logResult = await upsertFailedStageEmailLog({
+      dedupeKey,
+      leadId: lead.id || null,
+      to: lead.clientEmail,
+      templateKey: fallbackTemplateKey,
+      provider: 'pre_dispatch',
+      subject: fallbackSubject,
+      errorMessage: preErrMsg,
+    });
+
+    if (!logResult.deduplicated) {
+      await handleUnconfiguredOrFailedEmail({
+        to: lead.clientEmail,
+        subject: fallbackSubject,
+        html: '',
+        error: preErrMsg,
+      }).catch(() => {});
+    }
+
+    return {
+      sent: false,
+      preDispatchFailed: true,
+      error: preErrMsg,
+      emailLogId: logResult.emailLogId,
+      deduplicated: logResult.deduplicated,
+    };
+  }
 }
 
 /**

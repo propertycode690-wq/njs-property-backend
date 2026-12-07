@@ -51,6 +51,18 @@ export const getReportsAndAnalytics = async (req, res, next) => {
       stage: { in: ['INSPECTED', 'DRAFTING', 'QA_REVIEW', 'COMPLETE'] },
     };
 
+    if (status && String(status).toUpperCase() !== 'ALL') {
+      const sUpper = String(status).trim().toUpperCase();
+      if (['INSPECTED', 'DRAFTING', 'QA_REVIEW', 'COMPLETE'].includes(sUpper)) {
+        where.stage = sUpper;
+      } else if (sUpper.includes('PUBLISHED') || sUpper.includes('DELIVERED') || sUpper.includes('SENT')) {
+        where.stage = 'COMPLETE';
+      } else if (sUpper.includes('QA') || sUpper.includes('REVIEW')) {
+        where.stage = 'QA_REVIEW';
+      } else if (sUpper.includes('DRAFT')) {
+        where.stage = 'DRAFTING';
+      }
+    }
     if (surveyorId) where.surveyorId = parseInt(surveyorId);
     if (search) {
       where.OR = [

@@ -4,7 +4,11 @@ import { prisma } from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { sendViaProvider } from '../services/emailProvider.js';
-import { getEffectiveAdmin2faPolicy, normalizeAdmin2faPolicy } from '../services/admin2faPolicyService.js';
+import {
+  getEffectiveAdmin2faPolicy,
+  normalizeAdmin2faPolicy,
+  invalidateAdmin2faPolicyCache,
+} from '../services/admin2faPolicyService.js';
 
 /**
  * POST /api/v1/users-and-roles/admin-team/invite (OWNER only)
@@ -205,6 +209,7 @@ export const updateAdmin2faPolicySetting = async (req, res, next) => {
       update: { value: normalizedPolicy, category: 'SECURITY' },
       create: { key: 'admin_2fa_policy', value: normalizedPolicy, category: 'SECURITY' },
     });
+    invalidateAdmin2faPolicyCache();
 
     await prisma.auditLog.create({
       data: {

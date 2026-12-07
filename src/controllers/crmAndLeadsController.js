@@ -1112,6 +1112,16 @@ export const getClientFile = async (req, res, next) => {
       primaryQuote?.propertyAddress ||
       (resolvedPostcode && resolvedPostcode !== 'N/A' ? `Postcode: ${resolvedPostcode}` : null);
 
+    const jobsWithTermsStatus = jobs.map((j) => {
+      const activeTerms = Array.isArray(j.terms)
+        ? j.terms.filter((t) => !String(t.documentTitle || '').toUpperCase().startsWith('[SUPERSEDED]'))
+        : [];
+      return {
+        ...j,
+        termsSigned: activeTerms.some((t) => Boolean(t.signed)),
+      };
+    });
+
     return ApiResponse.success(res, {
       client: {
         name: resolvedName,
@@ -1132,7 +1142,7 @@ export const getClientFile = async (req, res, next) => {
         lsdEstimate: primaryLead?.sourceData?.lsdEstimate ?? primaryLead?.sourceData?.lsdEstimate2 ?? null,
       },
       leads,
-      jobs,
+      jobs: jobsWithTermsStatus,
       quotes: [...quoteMap.values()],
       callLogs,
       complaints,

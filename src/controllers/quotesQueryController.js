@@ -94,8 +94,14 @@ function buildQuotesWhere(query = {}) {
     });
   }
 
-  if (source && source !== 'ALL') {
-    andClauses.push({ lead: { source: String(source).toUpperCase() } });
+  if (source && String(source).toUpperCase() !== 'ALL') {
+    const srcNorm = String(source).trim();
+    const srcUpper = srcNorm.toUpperCase();
+    if (srcUpper === 'LSD' || srcUpper === 'LOCAL SURVEYORS DIRECT') {
+      andClauses.push({ lead: { source: { in: ['LSD', 'Local Surveyors Direct'] } } });
+    } else {
+      andClauses.push({ lead: { source: srcNorm } });
+    }
   }
 
   if (surveyorId && surveyorId !== 'ALL') {
