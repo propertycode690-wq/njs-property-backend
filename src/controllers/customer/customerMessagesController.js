@@ -13,6 +13,114 @@ import { checkIsUserOnline, getUserLastSeen } from '../../services/userPresenceS
  * Strict Chat Thread Isolation per User Role (Customer / Surveyor / Admin)
  */
 
+const CONTACT_USER_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  phone: true,
+  avatar: true,
+  createdAt: true,
+};
+
+const deduplicateUsersByNameRole = (users, latestMsgByUserId) => {
+  const uniqueUsersMap = new Map();
+  for (const u of users) {
+    const key = `${(u.name || '').trim().toLowerCase()}-${u.role}`;
+    if (!uniqueUsersMap.has(key)) {
+      uniqueUsersMap.set(key, u);
+      continue;
+    }
+    const existing = uniqueUsersMap.get(key);
+    const existingHasMsgs = latestMsgByUserId.has(existing.id);
+    const currentHasMsgs = latestMsgByUserId.has(u.id);
+    if (!existingHasMsgs && currentHasMsgs) {
+      uniqueUsersMap.set(key, u);
+      continue;
+    }
+    const existingIsDemo = (existing.email || '').toLowerCase().includes('demo.com');
+    const currentEmail = (u.email || '').toLowerCase();
+    const currentIsDemo = currentEmail.includes('demo.com');
+    if (existingIsDemo && !currentIsDemo) {
+      uniqueUsersMap.set(key, u);
+    } else if (!currentIsDemo && currentEmail.includes('njspropertygroup.com')) {
+      uniqueUsersMap.set(key, u);
+    }
+  }
+  return Array.from(uniqueUsersMap.values());
+};
+
+const formatContactItem = (u, latestMsgByUserId, unreadCountByUserId) => {
+  const convId = `conv-user-${u.id}`;
+  const latestMsg = latestMsgByUserId.get(u.id) || null;
+  const unreadCount = unreadCountByUserId.get(u.id) || 0;
+
+  const trimmedName = (u.name || '').trim();
+  const nameParts = trimmedName ? trimmedName.split(/\s+/) : [];
+  const initials =
+    nameParts.length >= 2
+      ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
+      : (trimmedName.slice(0, 2) || 'UK').toUpperCase();
+
+  const roleTitle = u.role === 'SURVEYOR' ? 'RICS Surveyor' : 'Client';
+  const defaultSnippet =
+    u.role === 'SURVEYOR'
+      ? 'RICS survey protocol & inspection'
+      : 'Survey instruction & quote assistance';
+
+  const lastMsgTime = latestMsg ? latestMsg.createdAt : u.createdAt;
+  const isMsgToday = new Date(lastMsgTime).toDateString() === new Date().toDateString();
+  const formattedMsgTime = isMsgToday
+    ? new Date(lastMsgTime).toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'Yesterday';
+
+  const isOnline = checkIsUserOnline(u.id, u.email);
+  const presenceLastSeen = getUserLastSeen(u.id, u.email);
+  const lastActiveDate = presenceLastSeen || lastMsgTime;
+  const isSeenToday = new Date(lastActiveDate).toDateString() === new Date().toDateString();
+  const formattedLastSeen = isSeenToday
+    ? new Date(lastActiveDate).toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'Yesterday';
+
+  return {
+    id: convId,
+    userId: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    roleTitle,
+    avatar: initials,
+    lastMessage: latestMsg ? latestMsg.content : defaultSnippet,
+    time: formattedMsgTime,
+    lastSeen: formattedLastSeen,
+    lastMessageTime: lastMsgTime,
+    online: isOnline,
+    unread: unreadCount > 0,
+    unreadCount,
+  };
+};
+
+const buildAdminContactSearchOr = (term) => {
+  const lower = term.toLowerCase();
+  const conditions = [
+    { name: { contains: term } },
+    { email: { contains: term } },
+  ];
+  if ('client'.includes(lower) || 'survey instruction & quote assistance'.includes(lower)) {
+    conditions.push({ role: 'CUSTOMER' });
+  }
+  if ('rics surveyor'.includes(lower) || 'rics survey protocol & inspection'.includes(lower)) {
+    conditions.push({ role: 'SURVEYOR' });
+  }
+  return conditions;
+};
+
 export const getMessageContacts = async (req, res, next) => {
   try {
     const currentUserId = req.user?.id;
@@ -67,6 +175,12 @@ export const getMessageContacts = async (req, res, next) => {
       return ApiResponse.success(res, {
         contacts: customerContacts,
         total: customerContacts.length,
+        totalAll: customerContacts.length,
+        totalNeedsReply: unreadCount > 0 ? 1 : 0,
+        unreadMsgCount: unreadCount,
+        page: 1,
+        limit: 1,
+        hasMore: false,
       });
     }
 
@@ -126,6 +240,12 @@ export const getMessageContacts = async (req, res, next) => {
       return ApiResponse.success(res, {
         contacts: surveyorContacts,
         total: surveyorContacts.length,
+        totalAll: surveyorContacts.length,
+        totalNeedsReply: unreadCount > 0 ? 1 : 0,
+        unreadMsgCount: unreadCount,
+        page: 1,
+        limit: 1,
+        hasMore: false,
       });
     }
 
@@ -133,8 +253,16 @@ export const getMessageContacts = async (req, res, next) => {
     // FLOW 3: LOGGED IN USER IS AN ADMIN / SUPER ADMIN
     // Admins manage communication with all Customers & Surveyors
     // Each contact has their own isolated thread: conv-user-${u.id}
-    // Dynamic Activity Sorting: whoever messages moves to index 0 (top)!
+    // Dynamic Activity Sorting: messaged threads first (newest on top),
+    // followed by paginated active users without full-table scans.
     // ========================================================
+    const page = Math.max(1, parseInt(req.query?.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query?.limit, 10) || 40));
+    const search = String(req.query?.search || '').trim();
+    const filter = String(req.query?.filter || 'all').trim().toLowerCase();
+    const summaryOnly = String(req.query?.summaryOnly || '').toLowerCase() === 'true';
+    const requestedConvId = String(req.query?.conversationId || '').trim();
+
     const allConvMessages = await prisma.message.findMany({
       where: {
         OR: [
@@ -165,120 +293,169 @@ export const getMessageContacts = async (req, res, next) => {
       }
     }
     const messagedUserIds = Array.from(latestMsgByUserId.keys()).filter((id) => id !== currentUserId);
+    const unreadUserIds = Array.from(unreadCountByUserId.keys()).filter((id) => id !== currentUserId);
 
-    const users = await prisma.user.findMany({
-      where: {
-        role: { in: ['CUSTOMER', 'SURVEYOR'] },
-        id: { not: currentUserId }, // Exclude admin himself
-        OR: [
-          { status: 'ACTIVE' },
-          ...(messagedUserIds.length > 0 ? [{ id: { in: messagedUserIds } }] : []),
-        ],
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        phone: true,
-        avatar: true,
-        createdAt: true,
-        surveyorProfile: {
-          select: {
-            accreditation: true,
+    // Lightweight Sidebar badge check: never query all 11k+ users
+    if (summaryOnly) {
+      let totalNeedsReply = 0;
+      let unreadMsgCount = 0;
+      if (unreadUserIds.length > 0) {
+        const unreadUsers = await prisma.user.findMany({
+          where: {
+            id: { in: unreadUserIds },
+            role: { in: ['CUSTOMER', 'SURVEYOR'] },
           },
-        },
-      },
-    });
+          select: CONTACT_USER_SELECT,
+        });
+        const dedupedUnread = deduplicateUsersByNameRole(unreadUsers, latestMsgByUserId);
+        totalNeedsReply = dedupedUnread.length;
+        unreadMsgCount = dedupedUnread.reduce(
+          (sum, u) => sum + (unreadCountByUserId.get(u.id) || 1),
+          0
+        );
+      }
+      return ApiResponse.success(res, {
+        contacts: [],
+        total: totalNeedsReply,
+        totalAll: totalNeedsReply,
+        totalNeedsReply,
+        unreadMsgCount,
+        page: 1,
+        limit,
+        hasMore: false,
+      });
+    }
 
-    const uniqueUsersMap = new Map();
-    for (const u of users) {
-      const key = `${u.name.trim().toLowerCase()}-${u.role}`;
-      if (!uniqueUsersMap.has(key)) {
-        uniqueUsersMap.set(key, u);
-      } else {
-        const existing = uniqueUsersMap.get(key);
-        const existingHasMsgs = latestMsgByUserId.has(existing.id);
-        const currentHasMsgs = latestMsgByUserId.has(u.id);
-        if (!existingHasMsgs && currentHasMsgs) {
-          uniqueUsersMap.set(key, u);
-          continue;
+    // 1. Load only users who have message history (bounded set)
+    const messagedUsers =
+      messagedUserIds.length > 0
+        ? await prisma.user.findMany({
+            where: {
+              id: { in: messagedUserIds },
+              role: { in: ['CUSTOMER', 'SURVEYOR'] },
+            },
+            select: CONTACT_USER_SELECT,
+          })
+        : [];
+
+    const dedupedMessagedUsers = deduplicateUsersByNameRole(messagedUsers, latestMsgByUserId);
+    const allMessagedContacts = dedupedMessagedUsers
+      .map((u) => formatContactItem(u, latestMsgByUserId, unreadCountByUserId))
+      .sort((a, b) => new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime());
+
+    const needsReplyContacts = allMessagedContacts.filter((c) => c.unreadCount > 0);
+    const totalNeedsReply = needsReplyContacts.length;
+    const unreadMsgCount = needsReplyContacts.reduce(
+      (sum, c) => sum + (c.unreadCount || 1),
+      0
+    );
+
+    const searchLower = search.toLowerCase();
+    const matchesSearch = (c) => {
+      if (!searchLower) return true;
+      return (
+        (c.name || '').toLowerCase().includes(searchLower) ||
+        (c.email || '').toLowerCase().includes(searchLower) ||
+        (c.lastMessage || '').toLowerCase().includes(searchLower) ||
+        (c.roleTitle || '').toLowerCase().includes(searchLower)
+      );
+    };
+
+    const start = (page - 1) * limit;
+
+    if (filter === 'needs_reply') {
+      const filteredNeedsReply = needsReplyContacts.filter(matchesSearch);
+      const pageContacts = filteredNeedsReply.slice(start, start + limit);
+      const totalFiltered = filteredNeedsReply.length;
+      const baseNonMessagedWhere = {
+        role: { in: ['CUSTOMER', 'SURVEYOR'] },
+        status: 'ACTIVE',
+        id: { notIn: [...messagedUserIds, currentUserId] },
+      };
+      const nonMessagedCount = await prisma.user.count({ where: baseNonMessagedWhere });
+      return ApiResponse.success(res, {
+        contacts: pageContacts,
+        total: totalFiltered,
+        totalAll: allMessagedContacts.length + nonMessagedCount,
+        totalNeedsReply,
+        unreadMsgCount,
+        page,
+        limit,
+        hasMore: start + pageContacts.length < totalFiltered,
+      });
+    }
+
+    // 2. Paginate non-messaged active users at SQL level (no 11k full scan)
+    const excludedIds = [...messagedUserIds, currentUserId];
+    const baseNonMessagedWhere = {
+      role: { in: ['CUSTOMER', 'SURVEYOR'] },
+      status: 'ACTIVE',
+      id: { notIn: excludedIds },
+    };
+    const filteredNonMessagedWhere = search
+      ? {
+          ...baseNonMessagedWhere,
+          OR: buildAdminContactSearchOr(search),
         }
-        const existingIsDemo = (existing.email || '').toLowerCase().includes('demo.com');
-        const currentEmail = (u.email || '').toLowerCase();
-        const currentIsDemo = currentEmail.includes('demo.com');
-        if (existingIsDemo && !currentIsDemo) {
-          uniqueUsersMap.set(key, u);
-        } else if (!currentIsDemo && currentEmail.includes('njspropertygroup.com')) {
-          uniqueUsersMap.set(key, u);
+      : baseNonMessagedWhere;
+
+    const matchingMessaged = allMessagedContacts.filter(matchesSearch);
+    const messagedSlice = matchingMessaged.slice(start, start + limit);
+    const remainingNeeded = limit - messagedSlice.length;
+    const nonMessagedSkip = Math.max(0, start - matchingMessaged.length);
+
+    const [filteredNonMessagedCount, totalNonMessagedCount, nonMessagedUsers] = await Promise.all([
+      prisma.user.count({ where: filteredNonMessagedWhere }),
+      search ? prisma.user.count({ where: baseNonMessagedWhere }) : Promise.resolve(null),
+      remainingNeeded > 0
+        ? prisma.user.findMany({
+            where: filteredNonMessagedWhere,
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            skip: nonMessagedSkip,
+            take: remainingNeeded,
+            select: CONTACT_USER_SELECT,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const nonMessagedContacts = nonMessagedUsers.map((u) =>
+      formatContactItem(u, latestMsgByUserId, unreadCountByUserId)
+    );
+    const pageContacts = [...messagedSlice, ...nonMessagedContacts];
+    const totalFiltered = matchingMessaged.length + filteredNonMessagedCount;
+    const resolvedTotalNonMessaged =
+      totalNonMessagedCount !== null ? totalNonMessagedCount : filteredNonMessagedCount;
+    const totalAll = allMessagedContacts.length + resolvedTotalNonMessaged;
+
+    let pinnedContact = null;
+    const pinnedMatch = requestedConvId.match(/^conv-(?:user-|usr_)(\d+)$/);
+    if (pinnedMatch && page === 1 && !search) {
+      const pinnedUid = parseInt(pinnedMatch[1], 10);
+      const alreadyLoaded = pageContacts.some((c) => c.userId === pinnedUid);
+      if (!alreadyLoaded && pinnedUid !== currentUserId) {
+        const pinnedUser = await prisma.user.findFirst({
+          where: {
+            id: pinnedUid,
+            role: { in: ['CUSTOMER', 'SURVEYOR'] },
+          },
+          select: CONTACT_USER_SELECT,
+        });
+        if (pinnedUser) {
+          pinnedContact = formatContactItem(pinnedUser, latestMsgByUserId, unreadCountByUserId);
         }
       }
     }
-    const distinctUsers = Array.from(uniqueUsersMap.values());
-
-    const contactsWithActivity = distinctUsers.map((u) => {
-      const convId = `conv-user-${u.id}`;
-      const latestMsg = latestMsgByUserId.get(u.id) || null;
-      const unreadCount = unreadCountByUserId.get(u.id) || 0;
-
-      const nameParts = u.name.trim().split(/\s+/);
-      const initials =
-        nameParts.length >= 2
-          ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
-          : (u.name.slice(0, 2) || 'UK').toUpperCase();
-
-      const roleTitle = u.role === 'SURVEYOR' ? 'RICS Surveyor' : 'Client';
-      const defaultSnippet =
-        u.role === 'SURVEYOR'
-          ? 'RICS survey protocol & inspection'
-          : 'Survey instruction & quote assistance';
-
-      const lastMsgTime = latestMsg ? latestMsg.createdAt : u.createdAt;
-      const isMsgToday = new Date(lastMsgTime).toDateString() === new Date().toDateString();
-      const formattedMsgTime = isMsgToday
-        ? new Date(lastMsgTime).toLocaleTimeString('en-GB', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })
-        : 'Yesterday';
-
-      const isOnline = checkIsUserOnline(u.id, u.email);
-      const presenceLastSeen = getUserLastSeen(u.id, u.email);
-      const lastActiveDate = presenceLastSeen || lastMsgTime;
-      const isSeenToday = new Date(lastActiveDate).toDateString() === new Date().toDateString();
-      const formattedLastSeen = isSeenToday
-        ? new Date(lastActiveDate).toLocaleTimeString('en-GB', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })
-        : 'Yesterday';
-
-      return {
-        id: convId,
-        userId: u.id,
-        name: u.name,
-        email: u.email,
-        role: u.role,
-        roleTitle,
-        avatar: initials,
-        lastMessage: latestMsg ? latestMsg.content : defaultSnippet,
-        time: formattedMsgTime,
-        lastSeen: formattedLastSeen,
-        lastMessageTime: lastMsgTime,
-        online: isOnline,
-        unread: unreadCount > 0,
-        unreadCount,
-      };
-    });
-
-    // Dynamic Activity Sorting: newest activity on top ("jo message kare uska upr aa jay")
-    contactsWithActivity.sort(
-      (a, b) => new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime()
-    );
 
     return ApiResponse.success(res, {
-      contacts: contactsWithActivity,
-      total: contactsWithActivity.length,
+      contacts: pageContacts,
+      total: totalFiltered,
+      totalAll,
+      totalNeedsReply,
+      unreadMsgCount,
+      page,
+      limit,
+      hasMore: start + pageContacts.length < totalFiltered,
+      ...(pinnedContact ? { pinnedContact } : {}),
     });
   } catch (error) {
     next(error);
