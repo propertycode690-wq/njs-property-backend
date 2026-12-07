@@ -1045,10 +1045,10 @@ export const getClientFile = async (req, res, next) => {
 
     const [callLogs, complaints, messages, emailLogs, rawActivityEvents] = await Promise.all([
       logOr.length
-        ? prisma.callLog.findMany({ where: { OR: logOr }, orderBy: { callTime: 'desc' } })
+        ? prisma.callLog.findMany({ where: { OR: logOr }, orderBy: { callTime: 'desc' }, take: 50 })
         : Promise.resolve([]),
       logOr.length
-        ? prisma.complaintLog.findMany({ where: { OR: logOr }, orderBy: { createdAt: 'desc' } })
+        ? prisma.complaintLog.findMany({ where: { OR: logOr }, orderBy: { createdAt: 'desc' }, take: 50 })
         : Promise.resolve([]),
       jobIds.length || user?.id
         ? prisma.message.findMany({
@@ -1066,14 +1066,14 @@ export const getClientFile = async (req, res, next) => {
         ? prisma.emailLog.findMany({
           where: { OR: emailLogOr },
           orderBy: { sentAt: 'desc' },
-          take: 100,
+          take: 30,
         })
         : Promise.resolve([]),
       logOr.length
         ? prisma.activityEvent.findMany({
           where: { OR: logOr },
           orderBy: { createdAt: 'desc' },
-          take: 200,
+          take: 100,
         })
         : Promise.resolve([]),
     ]);
