@@ -313,6 +313,7 @@ export const rescheduleAppointment = async (req, res, next) => {
           to: jobInfo.clientEmail,
           clientName: jobInfo.clientName || 'Valued Client',
           jobRef: jobInfo.reference,
+          jobId: jobInfo.id,
           propertyAddress: jobInfo.propertyAddress || 'Subject Property',
           surveyType: jobInfo.serviceType || 'RICS Property Survey',
           inspectionDate: formatLondonDate(startDt),

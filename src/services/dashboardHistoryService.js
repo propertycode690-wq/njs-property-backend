@@ -585,6 +585,15 @@ export async function getSentLog({
     const validJobPostcode = j?.postcode && j.postcode !== 'N/A' ? j.postcode : '';
     const resolvedPropertyAddress =
       j?.propertyAddress || l?.propertyAddress || validJobPostcode || validLeadPostcode || '—';
+    const cleanRef =
+      j?.reference ||
+      l?.reference ||
+      (r.dedupeKey &&
+      !r.dedupeKey.includes('@') &&
+      !r.dedupeKey.startsWith('GENERAL:') &&
+      !r.dedupeKey.startsWith('PORTAL_ACTIVATION:')
+        ? r.dedupeKey
+        : '—');
     return {
       id: r.id,
       sentAt: r.sentAt,
@@ -593,7 +602,7 @@ export async function getSentLog({
       customer: j?.clientName || l?.clientName || r.recipientEmail,
       recipientEmail: r.recipientEmail,
       propertyAddress: resolvedPropertyAddress,
-      reference: j?.reference || l?.reference || r.dedupeKey,
+      reference: cleanRef,
       leadId: r.leadId || null,
       jobId: r.jobId || null,
       provider: r.provider || null,

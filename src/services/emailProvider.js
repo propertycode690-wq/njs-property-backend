@@ -233,13 +233,14 @@ export const sendViaProvider = async ({
     }
   };
 
-  const sendViaResend = async (fallbackReason = null) => {
+  const sendViaResend = async (fallbackReason = null, originProvider = 'smtp') => {
     const key = (process.env.RESEND_API_KEY || '').trim();
     if (!key || !key.startsWith('re_') || key.length < 12) {
+      const originLabel = originProvider === 'gmail_api' ? 'Gmail API' : 'SMTP';
       const errMsg = fallbackReason
-        ? `SMTP failed (${fallbackReason}); RESEND_API_KEY missing or invalid`
+        ? `${originLabel} failed (${fallbackReason}); RESEND_API_KEY missing or invalid`
         : 'RESEND_API_KEY missing or invalid';
-      const resObj = { success: false, provider: fallbackReason ? 'smtp' : 'not_configured', error: errMsg, messageId: null };
+      const resObj = { success: false, provider: fallbackReason ? originProvider : 'not_configured', error: errMsg, messageId: null };
       const emailLogId = await writeLog(resObj);
       return { ...resObj, emailLogId };
     }
@@ -321,8 +322,8 @@ export const sendViaProvider = async ({
       console.error('[emailProvider Gmail API error]:', safeErr);
       const resendKey = (process.env.RESEND_API_KEY || '').trim();
       const hasValidResendKey = Boolean(resendKey && resendKey.startsWith('re_') && resendKey.length >= 12);
-      if (hasValidResendKey) {
-        return await sendViaResend(safeErr);
+      if (process.env.ALLOW_RESEND_FALLBACK === 'true' && hasValidResendKey) {
+        return await sendViaResend(safeErr, 'gmail_api');
       }
       const resObj = { success: false, provider: 'gmail_api', error: safeErr, messageId: null };
       const emailLogId = await writeLog(resObj);

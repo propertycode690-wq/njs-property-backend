@@ -504,11 +504,12 @@ export const executeDigitalSignature = async (req, res, next) => {
             'TERMS_SIGNED',
             {
               customerName: clientDisplayName,
+              customerEmail: clientEmail || undefined,
+              jobId: term.jobId || null,
               jobReference: resolvedJobRef,
               summary: `Client signed RICS Terms of Engagement for ${resolvedProperty} (Ref: ${resolvedJobRef}).`,
               link: '/admin/terms',
-            },
-            { skipEmail: true }
+            }
           ).catch(() => {});
         }
       }

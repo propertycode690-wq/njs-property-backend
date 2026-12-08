@@ -7,6 +7,8 @@ import { prisma } from './config/db.js';
 import { logger } from './utils/logger.js';
 import { startBookingReminderScheduler } from './services/bookingReminderJob.js';
 import { startPropertyPulseScheduler } from './services/propertyPulseService.js';
+import { runReviewInvitationScan } from './services/trustpilotService.js';
+import { createOverdueQuoteFollowUps, sendDailyFollowUpDigest } from './services/followUpService.js';
 import { getEffectiveAdmin2faPolicy } from './services/admin2faPolicyService.js';
 import { checkLogoReachability } from './utils/emailLogo.js';
 
@@ -75,10 +77,37 @@ async function bootstrap() {
     const reminderTimer = startBookingReminderScheduler();
     startPropertyPulseScheduler();
 
+    const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+    const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+    const trustpilotTimer =
+      process.env.ENABLE_TRUSTPILOT_SCHEDULER !== 'false'
+        ? setInterval(() => {
+            runReviewInvitationScan({ forceNow: false }).catch((err) => {
+              logger.warn(`[TRUSTPILOT SCHEDULER] scan failed: ${err?.message || err}`);
+            });
+          }, SIX_HOURS_MS)
+        : null;
+    if (trustpilotTimer?.unref) trustpilotTimer.unref();
+
+    const followUpTimer =
+      process.env.ENABLE_FOLLOWUP_SCHEDULER === 'true'
+        ? setInterval(async () => {
+            try {
+              await createOverdueQuoteFollowUps();
+              await sendDailyFollowUpDigest();
+            } catch (err) {
+              logger.warn(`[FOLLOWUP SCHEDULER] digest failed: ${err?.message || err}`);
+            }
+          }, TWENTY_FOUR_HOURS_MS)
+        : null;
+    if (followUpTimer?.unref) followUpTimer.unref();
+
     // Graceful Shutdown Handlers
     const shutdown = async (signal) => {
       logger.info(`${signal} signal received. Closing HTTP server and database pool...`);
       if (reminderTimer) clearInterval(reminderTimer);
+      if (trustpilotTimer) clearInterval(trustpilotTimer);
+      if (followUpTimer) clearInterval(followUpTimer);
       server.close(async () => {
         await prisma.$disconnect();
         logger.info('Database pool closed. Exiting process.');

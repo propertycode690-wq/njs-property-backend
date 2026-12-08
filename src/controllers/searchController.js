@@ -1,5 +1,6 @@
 import { prisma } from '../config/db.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
+import { buildPhoneSearchVariants } from '../utils/phoneNormalizer.js';
 
 /**
  * GET /api/v1/search?q=...
@@ -19,6 +20,9 @@ export const globalSearch = async (req, res, next) => {
     }
 
     if (user.role === 'ADMIN') {
+      const hasPhoneDigits = q.replace(/\D+/g, '').length >= 3;
+      const phoneVariants = hasPhoneDigits ? buildPhoneSearchVariants(q) : [];
+
       const [jobs, leads, users, quotes, rawProperties, contacts] = await Promise.all([
         prisma.job.findMany({
           where: {
@@ -29,6 +33,7 @@ export const globalSearch = async (req, res, next) => {
               { clientName: { contains: q } },
               { clientEmail: { contains: q } },
               { serviceType: { contains: q } },
+              ...phoneVariants.map((p) => ({ clientPhone: { contains: p } })),
             ],
           },
           select: {
@@ -53,6 +58,7 @@ export const globalSearch = async (req, res, next) => {
               { clientEmail: { contains: q } },
               { postcode: { contains: q } },
               { propertyAddress: { contains: q } },
+              ...phoneVariants.map((p) => ({ clientPhone: { contains: p } })),
             ],
           },
           select: {
@@ -142,6 +148,7 @@ export const globalSearch = async (req, res, next) => {
               { name: { contains: q } },
               { email: { contains: q } },
               { phone: { contains: q } },
+              ...phoneVariants.map((p) => ({ phone: { contains: p } })),
             ],
           },
           select: {
@@ -150,7 +157,7 @@ export const globalSearch = async (req, res, next) => {
             email: true,
             phone: true,
             primaryJobs: {
-              select: { id: true, leadId: true, propertyAddress: true },
+              select: { id: true, leadId: true, propertyAddress: true, clientEmail: true },
               take: 1,
             },
           },
@@ -158,12 +165,20 @@ export const globalSearch = async (req, res, next) => {
         }),
       ]);
 
+      const normalizedQuotes = quotes.map((quote) => ({
+        ...quote,
+        totalAmount:
+          quote.totalAmount !== null && quote.totalAmount !== undefined
+            ? Number(quote.totalAmount)
+            : 0,
+      }));
+
       const properties = rawProperties.map((p) => {
         const seen = new Set();
         const linkedCustomers = [];
         for (const j of p.jobs || []) {
           const email = (j.clientEmail || '').toLowerCase().trim();
-          const key = `${email}|${j.leadId || ''}|${j.id}`;
+          const key = email || (j.contactId ? `contact:${j.contactId}` : `job:${j.id}`);
           if (!email && !j.leadId && !j.id) continue;
           if (seen.has(key)) continue;
           seen.add(key);
@@ -179,9 +194,9 @@ export const globalSearch = async (req, res, next) => {
         return { ...p, linkedCustomers };
       });
 
-      const total = jobs.length + leads.length + users.length + quotes.length + properties.length + contacts.length;
+      const total = jobs.length + leads.length + users.length + normalizedQuotes.length + properties.length + contacts.length;
       return ApiResponse.success(res, {
-        results: { jobs, leads, clients: users, quotes, properties, contacts },
+        results: { jobs, leads, clients: users, quotes: normalizedQuotes, properties, contacts },
         total,
         query: q,
       });

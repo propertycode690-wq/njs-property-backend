@@ -315,6 +315,7 @@ export const issueQuote = async ({
       propertyAddress,
       serviceType: targetSurveyType,
       quoteLink: targetQuoteLink,
+      discount: parsedDiscount,
       isLsdSource: lead?.source === 'Local Surveyors Direct',
       lsdEstimate: lsdSourceData?.lsdEstimate || lsdSourceData?.lsdEstimate2 || null,
     });

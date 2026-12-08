@@ -317,12 +317,25 @@ export const getEmailStatus = async (req, res, next) => {
     const provider = isConfigured ? getActiveEmailProvider() : 'not_configured';
     const emailFrom = process.env.EMAIL_FROM || 'NJS Property Group <info@njspropertygroup.com>';
     const enquiryInbox = process.env.ENQUIRY_NOTIFICATION_EMAIL || 'info@njspropertygroup.com';
+    const gmailUser = (process.env.GMAIL_USER || '').trim() || null;
+    const gmailOauthConfigured = Boolean(
+      (process.env.GMAIL_CLIENT_ID || '').trim() && (process.env.GMAIL_CLIENT_SECRET || '').trim()
+    );
+    const gmailRefreshTokenSet = Boolean((process.env.GMAIL_REFRESH_TOKEN || '').trim());
+    const sentFolderRecorded =
+      provider === 'gmail_api' ||
+      (provider === 'smtp' && String(process.env.SMTP_HOST || '').toLowerCase().includes('gmail'));
 
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const successStatuses = ['SENT', 'DELIVERED', 'OPENED', 'CLICKED'];
     const failedStatuses = ['FAILED', 'BOUNCED', 'COMPLAINED'];
 
-    const [lastSuccessful, sentLast7Days, failedLast7Days, totalEmails] = await Promise.all([
+    const logoCheckPromise = Promise.race([
+      getLogoReachabilityStatus().catch(() => ({ reachable: false, status: 'error' })),
+      new Promise((resolve) => setTimeout(() => resolve({ reachable: false, status: 'timeout' }), 2500)),
+    ]);
+
+    const [lastSuccessful, sentLast7Days, failedLast7Days, totalEmails, logoCheck] = await Promise.all([
       prisma.emailLog.findFirst({
         where: { status: { in: successStatuses } },
         orderBy: { sentAt: 'desc' },
@@ -341,9 +354,8 @@ export const getEmailStatus = async (req, res, next) => {
         },
       }),
       prisma.emailLog.count(),
+      logoCheckPromise,
     ]);
-
-    const logoCheck = await getLogoReachabilityStatus();
 
     return ApiResponse.success(
       res,
@@ -352,6 +364,12 @@ export const getEmailStatus = async (req, res, next) => {
         provider,
         emailFrom,
         enquiryInbox,
+        gmailUser,
+        gmailOauthConfigured,
+        gmailRefreshTokenSet,
+        gmailConnectUrl: '/api/v1/gmail/connect',
+        sentFolderRecorded,
+        allowResendFallback: process.env.ALLOW_RESEND_FALLBACK === 'true',
         lastSuccessfulSendAt: lastSuccessful?.sentAt || null,
         sentLast7Days,
         failedLast7Days,

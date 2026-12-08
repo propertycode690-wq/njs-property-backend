@@ -94,25 +94,28 @@ const generateAndSendEmailOtp = async (user, ipAddress = null) => {
       ? `<p style="color:#334155;font-size:13px;">Admin Account: <strong>${user.email}</strong></p>`
       : '';
 
-  await sendViaProvider({
-    from: process.env.EMAIL_FROM || 'NJS Property Group <info@njspropertygroup.com>',
-    to: recipients,
-    subject: `Your NJS Property Group Verification Code: ${otp}`,
-    html: [
-      `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">`,
-      `<h2 style="color:#0B1F4D;margin-top:0;">Two-Factor Login Verification</h2>`,
-      `<p>Hello ${user.name || 'Team Member'},</p>`,
-      accountLine,
-      `<p>Use the 6-digit verification code below to complete your sign-in to NJS Property Group:</p>`,
-      `<div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0B1F4D;background:#F1F5F9;padding:14px 20px;border-radius:8px;text-align:center;margin:18px 0;">${otp}</div>`,
-      `<p style="color:#475569;font-size:13px;">This code expires in 10 minutes and can only be used once. If you did not attempt to sign in, please reset your password immediately.</p>`,
-      `</div>`,
-    ].join(''),
-    templateKey: 'TWO_FACTOR_EMAIL_OTP',
-    recipientRole: user.role,
-  }).catch((err) => {
+  try {
+    await sendViaProvider({
+      from: process.env.EMAIL_FROM || 'NJS Property Group <info@njspropertygroup.com>',
+      to: recipients,
+      subject: `Your NJS Property Group Verification Code: ${otp}`,
+      html: [
+        `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">`,
+        `<h2 style="color:#0B1F4D;margin-top:0;">Two-Factor Login Verification</h2>`,
+        `<p>Hello ${user.name || 'Team Member'},</p>`,
+        accountLine,
+        `<p>Use the 6-digit verification code below to complete your sign-in to NJS Property Group:</p>`,
+        `<div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0B1F4D;background:#F1F5F9;padding:14px 20px;border-radius:8px;text-align:center;margin:18px 0;">${otp}</div>`,
+        `<p style="color:#475569;font-size:13px;">This code expires in 10 minutes and can only be used once. If you did not attempt to sign in, please reset your password immediately.</p>`,
+        `</div>`,
+      ].join(''),
+      templateKey: 'TWO_FACTOR_EMAIL_OTP',
+      recipientRole: user.role,
+    });
+  } catch (err) {
     console.warn('[2FA Email OTP] Failed to send email:', err?.message || err);
-  });
+    throw ApiError.internal('Failed to send two-factor verification code email. Please try again or contact support.');
+  }
 
   await recordAuthAudit({
     userId: user.id,
@@ -128,7 +131,9 @@ const verifyEmailOtpForUser = async (user, rawCode) => {
   const cleanCode = String(rawCode || '').trim();
   if (!/^\d{6}$/.test(cleanCode)) return false;
   if (!user.twoFactorEmailOtpHash || !user.twoFactorEmailOtpExpiresAt) return false;
-  if (new Date(user.twoFactorEmailOtpExpiresAt).getTime() <= Date.now()) return false;
+  if (new Date(user.twoFactorEmailOtpExpiresAt).getTime() <= Date.now()) {
+    throw ApiError.unauthorized('Verification code has expired. Please request a new code.');
+  }
 
   const candidateHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
   const storedBuf = Buffer.from(String(user.twoFactorEmailOtpHash), 'utf8');
@@ -367,7 +372,7 @@ export const login = async (req, res, next) => {
         ? await getEffectiveAdmin2faPolicy()
         : { policy: 'OFF', isProduction: false };
 
-    if (user.role === 'ADMIN' && admin2faPolicy !== 'OFF' && !user.twoFactorEnabled) {
+    if (user.role === 'ADMIN' && admin2faPolicy !== 'OFF' && (!user.twoFactorEnabled || user.twoFactorMethod !== 'EMAIL')) {
       await prisma.user.update({
         where: { id: user.id },
         data: {
@@ -385,11 +390,11 @@ export const login = async (req, res, next) => {
       const totpCode = req.body?.totpCode;
       const emailOtp = req.body?.emailOtp;
       const backupCode = req.body?.backupCode;
-      const twoFactorMethod = user.twoFactorMethod || 'TOTP';
+      const twoFactorMethod = user.role === 'ADMIN' ? 'EMAIL' : (user.twoFactorMethod || 'TOTP');
       if (!totpCode && !emailOtp && !backupCode) {
         let otpTargetEmail = user.email;
         if (twoFactorMethod === 'EMAIL') {
-          const otpInfo = await generateAndSendEmailOtp(user, ipAddress).catch(() => null);
+          const otpInfo = await generateAndSendEmailOtp(user, ipAddress);
           if (otpInfo?.targetEmail) otpTargetEmail = otpInfo.targetEmail;
         }
         const pendingToken = signAccessToken(user, { twoFactorVerified: false });

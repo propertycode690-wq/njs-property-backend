@@ -287,13 +287,43 @@ export const approveQaReport = async (req, res, next) => {
       }
     }
 
+    // Dispatch Official Final Report Ready Email BEFORE transitioning to Stage 6 (COMPLETE)
+    let emailSent = false;
+    let emailError = null;
+    const jobForEmail = {
+      ...existing,
+      ...(promotedReportUrl ? { reportPdfUrl: promotedReportUrl } : {}),
+    };
+    const pdfAttachments = await resolveReportPdfAttachment(jobForEmail);
+    try {
+      if (existing.clientEmail && existing.clientEmail.includes('@')) {
+        const emailRes = await sendReportReadyEmail({
+          to: existing.clientEmail,
+          clientName: existing.clientName || 'Valued Client',
+          jobRef: existing.reference,
+          propertyAddress: existing.propertyAddress || 'Subject Property',
+          surveyType: existing.serviceType || 'RICS Level 2 Home Survey',
+          reportPdfUrl: jobForEmail.reportPdfUrl,
+          attachments: pdfAttachments,
+          jobId: existing.id,
+          leadId: existing.leadId,
+        });
+        emailSent = Boolean(emailRes?.success);
+        emailError = emailRes?.error || null;
+      }
+    } catch (emailErr) {
+      emailSent = false;
+      emailError = emailErr?.message || 'Report email dispatch failed';
+    }
+
+    const finalStage = emailSent ? 'COMPLETE' : existing.stage === 'COMPLETE' ? 'COMPLETE' : 'QA_REVIEW';
     const job = await prisma.job.update({
       where: { id: existing.id },
       data: {
         qaApprovedBy: req.user.name,
         qaApprovedAt: now,
         reportGeneratedAt: existing.reportGeneratedAt || now,
-        stage: 'COMPLETE',
+        stage: finalStage,
         ...(promotedReportUrl ? { reportPdfUrl: promotedReportUrl } : {}),
       },
     });
@@ -303,41 +333,25 @@ export const approveQaReport = async (req, res, next) => {
         jobId: job.id,
         userId: req.user.id,
         action: 'REPORT_QA_APPROVED',
-        details: `RICS Report approved by ${req.user.name} and released to customer portal.`,
+        details: emailSent
+          ? `RICS Report approved by ${req.user.name} and released to customer.`
+          : `RICS Report approved by ${req.user.name}, awaiting email delivery before Stage 6.`,
       },
     });
 
-    await logActivity({
-      jobId: job.id,
-      leadId: job.leadId,
-      actorType: 'ADMIN',
-      actorId: req.user.id,
-      type: 'REPORT_ISSUED',
-      title: 'Report Issued & Completed',
-      summary: `RICS Report approved by ${req.user.name} and issued to client.`,
-    }).catch((err) => console.error('[approveQaReport logActivity] error:', err.message));
+    if (emailSent) {
+      await logActivity({
+        jobId: job.id,
+        leadId: job.leadId,
+        actorType: 'ADMIN',
+        actorId: req.user.id,
+        type: 'REPORT_ISSUED',
+        title: 'Report Issued & Completed',
+        summary: `RICS Report approved by ${req.user.name} and issued to client.`,
+      }).catch((err) => console.error('[approveQaReport logActivity] error:', err.message));
+    }
 
-    // Dispatch Official Final Report Ready Email to Customer & CC Admin
-    let emailSent = false;
-    let emailError = null;
-    const pdfAttachments = await resolveReportPdfAttachment(job);
     try {
-      if (job.clientEmail && job.clientEmail.includes('@')) {
-        const emailRes = await sendReportReadyEmail({
-          to: job.clientEmail,
-          clientName: job.clientName || 'Valued Client',
-          jobRef: job.reference,
-          propertyAddress: job.propertyAddress || 'Subject Property',
-          surveyType: job.serviceType || 'RICS Level 2 Home Survey',
-          reportPdfUrl: job.reportPdfUrl,
-          attachments: pdfAttachments,
-          jobId: job.id,
-          leadId: job.leadId,
-        });
-        emailSent = Boolean(emailRes?.success);
-        emailError = emailRes?.error || null;
-      }
-
       let targetCustomerId = job.clientId || null;
       if (job.clientEmail && job.clientEmail.includes('@')) {
         const targetUser = await prisma.user.findFirst({
@@ -528,25 +542,6 @@ export const uploadAndSendReport = async (req, res, next) => {
       }
     }
 
-    await prisma.auditLog.create({
-      data: {
-        jobId: job.id,
-        userId: req.user.id,
-        action: 'REPORT_UPLOADED_AND_SENT',
-        details: `Report PDF uploaded and dispatched to client by ${req.user.name} (${reportPdfUrl}).`,
-      },
-    });
-
-    await logActivity({
-      jobId: job.id,
-      leadId: job.leadId,
-      actorType: 'ADMIN',
-      actorId: req.user.id,
-      type: 'REPORT_ISSUED',
-      title: 'Report Issued & Completed',
-      summary: `Report PDF uploaded and emailed to ${job.clientEmail || 'client'} by ${req.user.name}.`,
-    }).catch((err) => console.error('[uploadAndSendReport logActivity] error:', err.message));
-
     const pdfAttachments = await resolveReportPdfAttachment(job, docRecord);
     let emailSent = false;
     let emailError = null;
@@ -567,7 +562,42 @@ export const uploadAndSendReport = async (req, res, next) => {
         emailSent = Boolean(emailRes?.success);
         emailError = emailRes?.error || null;
       }
+    } catch (emailErr) {
+      emailSent = false;
+      emailError = emailErr?.message || 'Report email dispatch failed';
+    }
 
+    if (!emailSent && job.stage === 'COMPLETE') {
+      await prisma.job
+        .update({ where: { id: job.id }, data: { stage: 'QA_REVIEW' } })
+        .catch(() => {});
+      job.stage = 'QA_REVIEW';
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        jobId: job.id,
+        userId: req.user.id,
+        action: 'REPORT_UPLOADED_AND_SENT',
+        details: emailSent
+          ? `Report PDF uploaded and dispatched to client by ${req.user.name} (${reportPdfUrl}).`
+          : `Report PDF uploaded by ${req.user.name}, awaiting email delivery before Stage 6.`,
+      },
+    });
+
+    if (emailSent) {
+      await logActivity({
+        jobId: job.id,
+        leadId: job.leadId,
+        actorType: 'ADMIN',
+        actorId: req.user.id,
+        type: 'REPORT_ISSUED',
+        title: 'Report Issued & Completed',
+        summary: `Report PDF uploaded and emailed to ${job.clientEmail || 'client'} by ${req.user.name}.`,
+      }).catch((err) => console.error('[uploadAndSendReport logActivity] error:', err.message));
+    }
+
+    try {
       let targetCustomerId = job.clientId || null;
       if (!targetCustomerId && job.clientEmail && job.clientEmail.includes('@')) {
         const targetUser = await prisma.user.findFirst({

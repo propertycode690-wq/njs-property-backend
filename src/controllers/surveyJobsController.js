@@ -389,6 +389,27 @@ export const updateJobStage = async (req, res, next) => {
       }
     }
 
+    if (targetStage === 'COMPLETE') {
+      const hasReportUrl = Boolean(job.reportPdfUrl && String(job.reportPdfUrl).trim());
+      const [reportDoc, releasedVersion] = hasReportUrl
+        ? [null, null]
+        : await Promise.all([
+            prisma.document.findFirst({
+              where: { jobId: job.id, type: { in: ['REPORT_FINAL', 'REPORT_DRAFT'] } },
+              select: { id: true },
+            }),
+            prisma.reportVersion.findFirst({
+              where: { jobId: job.id, status: { in: ['APPROVED', 'RELEASED'] } },
+              select: { id: true },
+            }),
+          ]);
+      if (!hasReportUrl && !reportDoc && !releasedVersion) {
+        throw ApiError.badRequest(
+          'Cannot move job to Stage 6 (Complete) before a report PDF has been uploaded and issued to the client.'
+        );
+      }
+    }
+
     const updated = await prisma.job.update({
       where: { id: job.id },
       data: { stage: targetStage },
@@ -662,6 +683,7 @@ export const assignSurveyor = async (req, res, next) => {
           to: job.clientEmail,
           clientName: job.clientName || 'Valued Client',
           jobRef: job.reference,
+          jobId: job.id,
           propertyAddress: job.propertyAddress || 'Subject Property',
           surveyType: job.serviceType || 'RICS Level 2 Home Survey',
           inspectionDate: job.inspectionDate || inspectionDate,
@@ -750,6 +772,16 @@ export const rescheduleSurveyJob = async (req, res, next) => {
       throw ApiError.notFound(`Survey job "${id}" not found.`);
     }
 
+    if (String(req.user?.role || '').toUpperCase() === 'CUSTOMER') {
+      const userEmail = String(req.user?.email || '').toLowerCase().trim();
+      const jobEmail = String(job.clientEmail || '').toLowerCase().trim();
+      const ownsById = job.clientId && Number(job.clientId) === Number(req.user?.id);
+      const ownsByEmail = userEmail && jobEmail && userEmail === jobEmail;
+      if (!ownsById && !ownsByEmail) {
+        throw ApiError.forbidden('You are not authorized to reschedule this job.');
+      }
+    }
+
     // Validate surveyor ID against database to avoid foreign key violation
     let validSurveyorId = job.surveyorId;
     if (surveyorId !== undefined && surveyorId !== null) {
@@ -828,6 +860,32 @@ export const rescheduleSurveyJob = async (req, res, next) => {
       }
     }
 
+    // Best-effort sync of Appointment table so Diary & iCal reflect rescheduled slot
+    if (updated.inspectionDate && validSurveyorId) {
+      const apptStart = new Date(updated.inspectionDate);
+      if (!Number.isNaN(apptStart.getTime())) {
+        const apptEnd = new Date(apptStart.getTime() + 2 * 60 * 60 * 1000);
+        await prisma.appointment
+          .updateMany({
+            where: { jobId: updated.id, status: 'SCHEDULED' },
+            data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason || 'Rescheduled' },
+          })
+          .catch(() => {});
+        await prisma.appointment
+          .create({
+            data: {
+              jobId: updated.id,
+              surveyorId: validSurveyorId,
+              start: apptStart,
+              end: apptEnd,
+              status: 'SCHEDULED',
+              notes: reason || 'Rescheduled',
+            },
+          })
+          .catch(() => {});
+      }
+    }
+
     // Dispatch Rescheduled/Updated Inspection Booked Email to Customer & CC Admin
     let rescheduleEmailSent = false;
     let rescheduleEmailError = null;
@@ -837,6 +895,7 @@ export const rescheduleSurveyJob = async (req, res, next) => {
           to: updated.clientEmail,
           clientName: updated.clientName || 'Valued Client',
           jobRef: updated.reference,
+          jobId: updated.id,
           propertyAddress: updated.propertyAddress || 'Subject Property',
           surveyType: updated.serviceType || 'RICS Level 2 Home Survey',
           inspectionDate: updated.inspectionDate,
@@ -885,7 +944,7 @@ export const rescheduleSurveyJob = async (req, res, next) => {
       jobId: job.id,
       actorType: 'ADMIN',
       actorId: req.user?.id,
-      eventType: 'INSPECTION_REARRANGED',
+      type: 'INSPECTION_REARRANGED',
       summary: `Inspection rearranged to ${updated.inspectionDate ? new Date(updated.inspectionDate).toLocaleDateString('en-GB') : 'new date'} (${updated.inspectionTime || 'slot'}).${reason ? ` Reason: ${reason}` : ''}`,
       metadata: {
         inspectionDate: updated.inspectionDate,
@@ -1040,6 +1099,13 @@ export const confirmInspectionWentAhead = async (req, res, next) => {
       clearHistoryCache();
     }
 
+    await prisma.appointment
+      .updateMany({
+        where: { jobId: job.id, status: 'SCHEDULED' },
+        data: { status: 'COMPLETED' },
+      })
+      .catch(() => {});
+
     let emailSent = false;
     let emailError = null;
     const clientEmail = job.clientEmail || updatedJob.clientEmail;
@@ -1093,7 +1159,7 @@ export const confirmInspectionWentAhead = async (req, res, next) => {
       jobId: job.id,
       actorType: 'ADMIN',
       actorId: req.user?.id,
-      eventType: 'INSPECTION_WENT_AHEAD_CONFIRMED',
+      type: 'INSPECTION_WENT_AHEAD_CONFIRMED',
       summary: 'Inspection went ahead confirmed; client notified (4-5 working days for report).',
       metadata: { emailSent, notificationCreated },
     }).catch(() => {});

@@ -11,6 +11,7 @@ import {
   ensureStageTemplatesSeeded,
   getWelcomeServiceMapping,
   loadServiceAttachmentsAsync,
+  renderStage2QuoteEmail,
   renderTemplateStrict,
   renderWelcomeEmailForService,
   sendStage1WelcomeEmail,
@@ -145,6 +146,32 @@ export const previewStageTemplate = async (req, res, next) => {
       });
     }
 
+    if (stageKey === 'STAGE_2_QUOTE_ISSUED') {
+      const rendered = await renderStage2QuoteEmail({
+        clientName: req.user?.name || 'Alex Morgan',
+        propertyAddress: '10 High Street, Ealing, W5 2AA',
+        serviceType: 'RICS Level 2 Home Survey',
+        quoteLink: `${getFrontendBaseUrl()}/customer/quotations`,
+        totalAmount: 660,
+        templateOverride:
+          subject !== undefined || bodyHtml !== undefined
+            ? {
+                subject: subject !== undefined ? String(subject) : tpl.subject,
+                bodyHtml: bodyHtml !== undefined ? String(bodyHtml) : tpl.bodyHtml,
+              }
+            : null,
+      });
+
+      return ApiResponse.success(res, {
+        stageKey,
+        subject: rendered.subject,
+        html: rendered.html,
+        missingAttachment: false,
+        attachmentsCount: rendered.attachments.length,
+        attachedFilenames: rendered.attachments.map((a) => a.filename),
+      });
+    }
+
     const sampleVars = {
       customerName: req.user?.name || 'Alex Morgan',
       propertyAddress: '10 High Street, Ealing, W5 2AA',
@@ -247,10 +274,49 @@ export const testSendStageTemplate = async (req, res, next) => {
       renderedSubject = rendered.subject;
       renderedBody = rendered.fullHtml;
       attachments = rendered.attachments;
+    } else if (stageKey === 'STAGE_2_QUOTE_ISSUED') {
+      const cat = ATTACHMENT_CATEGORIES.find((c) => c.slug === serviceSlug) || ATTACHMENT_CATEGORIES[0];
+      resolvedSlug = cat.slug;
+      const rendered = await renderStage2QuoteEmail({
+        clientName: customVars.customerName || req.user.name || 'Test Client',
+        propertyAddress: customVars.propertyAddress || '10 High Street, Ealing, W5 2AA',
+        serviceType: customVars.service || cat.label,
+        quoteLink: customVars.link || `${getFrontendBaseUrl()}/customer/quotations`,
+        totalAmount: 660,
+      });
+      renderedSubject = rendered.subject;
+      renderedBody = rendered.html;
+      attachments = rendered.attachments;
     } else {
       const cat = ATTACHMENT_CATEGORIES.find((c) => c.slug === serviceSlug) || ATTACHMENT_CATEGORIES[0];
       resolvedSlug = cat.slug;
-      const sampleVars = {
+      if (stageKey === 'STAGE_2_QUOTE_ISSUED') {
+      const rendered = await renderStage2QuoteEmail({
+        clientName: req.user?.name || 'Alex Morgan',
+        propertyAddress: '10 High Street, Ealing, W5 2AA',
+        serviceType: 'RICS Level 2 Home Survey',
+        quoteLink: `${getFrontendBaseUrl()}/customer/quotations`,
+        totalAmount: 660,
+        templateOverride:
+          subject !== undefined || bodyHtml !== undefined
+            ? {
+                subject: subject !== undefined ? String(subject) : tpl.subject,
+                bodyHtml: bodyHtml !== undefined ? String(bodyHtml) : tpl.bodyHtml,
+              }
+            : null,
+      });
+
+      return ApiResponse.success(res, {
+        stageKey,
+        subject: rendered.subject,
+        html: rendered.html,
+        missingAttachment: false,
+        attachmentsCount: rendered.attachments.length,
+        attachedFilenames: rendered.attachments.map((a) => a.filename),
+      });
+    }
+
+    const sampleVars = {
         customerName: req.user.name || 'Test Client',
         propertyAddress: '10 High Street, Ealing, W5 2AA',
         service: cat.label,

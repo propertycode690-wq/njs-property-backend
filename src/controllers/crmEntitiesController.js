@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { prisma } from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
-import { buildPhoneSearchVariants } from '../utils/phoneNormalizer.js';
+import { buildPhoneSearchVariants, normalizeUkPhoneForStorage } from '../utils/phoneNormalizer.js';
 
 const contactSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(191),
@@ -201,9 +201,18 @@ export const createContact = async (req, res, next) => {
     const parsed = contactSchema.safeParse(req.body);
     if (!parsed.success) throw ApiError.badRequest(parsed.error.issues.map((i) => i.message).join('; '));
 
+    const cleanEmail = parsed.data.email ? parsed.data.email.toLowerCase().trim() : null;
+    if (cleanEmail) {
+      const existing = await prisma.contact.findFirst({ where: { email: cleanEmail }, select: { id: true } });
+      if (existing) {
+        throw ApiError.conflict('A contact with this email already exists.');
+      }
+    }
+
     const data = {
       ...parsed.data,
-      email: parsed.data.email ? parsed.data.email.toLowerCase() : null,
+      email: cleanEmail,
+      phone: parsed.data.phone ? normalizeUkPhoneForStorage(parsed.data.phone) || parsed.data.phone.trim() : null,
     };
     const contact = await prisma.contact.create({ data });
     return ApiResponse.created(res, { contact }, 'Contact created');
@@ -220,7 +229,10 @@ export const updateContact = async (req, res, next) => {
     if (!parsed.success) throw ApiError.badRequest(parsed.error.issues.map((i) => i.message).join('; '));
 
     const data = { ...parsed.data };
-    if (data.email !== undefined) data.email = data.email ? data.email.toLowerCase() : null;
+    if (data.email !== undefined) data.email = data.email ? data.email.toLowerCase().trim() : null;
+    if (data.phone !== undefined) {
+      data.phone = data.phone ? normalizeUkPhoneForStorage(data.phone) || data.phone.trim() : null;
+    }
 
     const contact = await prisma.contact.update({ where: { id }, data });
     return ApiResponse.success(res, { contact }, 'Contact updated');
@@ -241,6 +253,25 @@ export const mergeContacts = async (req, res, next) => {
     if (!keeper) throw ApiError.notFound('Keeper contact not found');
 
     await prisma.$transaction(async (tx) => {
+      const duplicates = await tx.contact.findMany({ where: { id: { in: dupIds } } });
+      const keeperUpdates = {};
+      for (const dup of duplicates) {
+        if (!keeper.phone && !keeperUpdates.phone && dup.phone) {
+          keeperUpdates.phone = normalizeUkPhoneForStorage(dup.phone) || dup.phone;
+        }
+        if (!keeper.email && !keeperUpdates.email && dup.email) {
+          keeperUpdates.email = dup.email.toLowerCase().trim();
+        }
+        if (!keeper.companyId && !keeperUpdates.companyId && dup.companyId) {
+          keeperUpdates.companyId = dup.companyId;
+        }
+        if (!keeper.notes && !keeperUpdates.notes && dup.notes) {
+          keeperUpdates.notes = dup.notes;
+        }
+      }
+      if (Object.keys(keeperUpdates).length > 0) {
+        await tx.contact.update({ where: { id: keeperId }, data: keeperUpdates });
+      }
       await tx.job.updateMany({ where: { contactId: { in: dupIds } }, data: { contactId: keeperId } });
       await tx.job.updateMany({ where: { agentContactId: { in: dupIds } }, data: { agentContactId: keeperId } });
       await tx.contact.deleteMany({ where: { id: { in: dupIds } } });

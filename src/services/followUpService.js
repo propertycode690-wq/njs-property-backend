@@ -24,6 +24,7 @@ export async function createOverdueQuoteFollowUps() {
   const sentQuotes = await prisma.quote.findMany({
     where: {
       status: 'SENT',
+      isHistorical: false,
       deletedAt: null,
       createdAt: { lte: cutoff },
     },

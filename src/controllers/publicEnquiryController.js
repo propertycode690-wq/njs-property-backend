@@ -4,7 +4,8 @@ import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { sendStage1WelcomeEmail } from '../services/twoStageEmailService.js';
 import { logActivity } from '../services/activityService.js';
-import { ensureCustomerUser } from '../services/customerUserService.js';
+import { ensureCustomerUser, ensureContactRecord } from '../services/customerUserService.js';
+import { normalizeUkPhoneForStorage } from '../utils/phoneNormalizer.js';
 import { notifyAdmins } from '../services/adminNotificationService.js';
 
 /**
@@ -54,17 +55,24 @@ export const submitPublicEnquiry = async (req, res, next) => {
     const prefix = enquiryCategory === 'SURVEY_QUOTE' ? 'NJS' : 'ENQ';
     const referenceId = `${prefix}-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+    const normalizedCustomerPhone = customerPhone ? normalizeUkPhoneForStorage(customerPhone) || customerPhone : null;
+
     // Ensure customer account is provisioned in DB users table (Status: PENDING)
     let customerUser = null;
     try {
       customerUser = await ensureCustomerUser({
         email: customerEmail,
         name: customerName,
-        phone: customerPhone,
+        phone: normalizedCustomerPhone || '',
       });
     } catch (userErr) {
       console.error('[publicEnquiry] Customer account provisioning error:', userErr.message);
     }
+    await ensureContactRecord({
+      email: customerEmail,
+      name: customerName,
+      phone: normalizedCustomerPhone,
+    }).catch((err) => console.error('[publicEnquiry] ensureContactRecord error:', err.message));
     const isExistingUser = Boolean(customerUser && customerUser.status === 'ACTIVE');
 
     // Persist Lead information strictly to MySQL CRM leads table (Core data write: must succeed)
@@ -73,7 +81,7 @@ export const submitPublicEnquiry = async (req, res, next) => {
         reference: referenceId,
         clientName: customerName,
         clientEmail: customerEmail,
-        clientPhone: customerPhone || null,
+        clientPhone: normalizedCustomerPhone,
         propertyAddress: propertyAddress || propertyPostcode || 'UK Property Enquiry',
         postcode: propertyPostcode || 'N/A',
         serviceType: serviceName,

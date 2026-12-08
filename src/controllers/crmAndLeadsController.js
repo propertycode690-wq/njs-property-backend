@@ -5,7 +5,8 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { logger } from '../utils/logger.js';
 import { sendQuoteProposalEmail } from '../services/emailService.js';
 import { sendStage1WelcomeEmail } from '../services/twoStageEmailService.js';
-import { ensureCustomerUser } from '../services/customerUserService.js';
+import { ensureCustomerUser, ensureContactRecord } from '../services/customerUserService.js';
+import { buildPhoneSearchVariants, normalizeUkPhoneForStorage } from '../utils/phoneNormalizer.js';
 import { logActivity } from '../services/activityService.js';
 import { normalizeLeadStatus } from '../utils/jobStages.js';
 import { DASHBOARD_COUNTER_WHERE } from '../utils/dashboardDefinitions.js';
@@ -68,16 +69,20 @@ export const getCrmAndLeads = async (req, res, next) => {
       where.OR = [{ lsdDuplicate: true }, { lsdDuff: true }, { needsReview: true }];
     }
     if (search) {
+      const hasDigits = /\d/.test(search);
+      const phoneVariants = hasDigits ? buildPhoneSearchVariants(search) : [];
       where.AND = [
         ...(where.AND || []),
         {
           OR: [
             { clientName: { contains: search } },
             { clientEmail: { contains: search } },
+            { clientPhone: { contains: search } },
             { propertyAddress: { contains: search } },
             { postcode: { contains: search } },
             { reference: { contains: search } },
             { externalRef: { contains: search } },
+            ...phoneVariants.map((variant) => ({ clientPhone: { contains: variant } })),
           ],
         },
       ];
@@ -234,12 +239,14 @@ export const createLead = async (req, res, next) => {
     const prefix = isLsd ? 'LSD' : 'NJS';
     const reference = await generateLeadReference(prefix);
 
+    const normalizedPhone = clientPhone ? normalizeUkPhoneForStorage(clientPhone) || String(clientPhone).trim() : null;
+
     const lead = await prisma.lead.create({
       data: {
         reference,
         clientName,
         clientEmail: clientEmail.toLowerCase(),
-        clientPhone,
+        clientPhone: normalizedPhone,
         propertyAddress,
         postcode: postcode.toUpperCase(),
         serviceType,
@@ -255,8 +262,14 @@ export const createLead = async (req, res, next) => {
     await ensureCustomerUser({
       email: clientEmail,
       name: clientName,
-      phone: clientPhone,
+      phone: normalizedPhone || '',
     }).catch((e) => console.error('[ensureCustomerUser lead error]:', e.message));
+
+    await ensureContactRecord({
+      email: clientEmail,
+      name: clientName,
+      phone: normalizedPhone,
+    }).catch((e) => console.error('[ensureContactRecord lead error]:', e.message));
 
     if (req.body?.sendWelcomeEmail === true) {
       await sendStage1WelcomeEmail({ lead, force: true }).catch((e) =>
@@ -886,11 +899,13 @@ export const deleteLead = async (req, res, next) => {
  */
 export const getClientFile = async (req, res, next) => {
   try {
-    const { leadId, jobId, email } = req.query;
+    const { leadId, jobId, contactId, email } = req.query;
     const parsedLeadId = leadId ? parseInt(leadId, 10) : null;
     const parsedJobId = jobId ? parseInt(jobId, 10) : null;
+    const parsedContactId = contactId ? parseInt(contactId, 10) : null;
     const hasLeadId = Boolean(parsedLeadId && !Number.isNaN(parsedLeadId));
     const hasJobId = Boolean(parsedJobId && !Number.isNaN(parsedJobId));
+    const hasContactId = Boolean(parsedContactId && !Number.isNaN(parsedContactId));
 
     const leadInclude = {
       quotes: {
@@ -945,13 +960,19 @@ export const getClientFile = async (req, res, next) => {
       },
     };
 
-    // Priority lookup: leadId -> jobId -> email (never mix two different clients sharing an email)
-    const [requestedLead, requestedJob] = await Promise.all([
+    // Priority lookup: leadId -> jobId -> contactId -> email (never mix two different clients sharing an email)
+    const [requestedLead, requestedJob, requestedContact] = await Promise.all([
       hasLeadId
         ? prisma.lead.findUnique({ where: { id: parsedLeadId }, include: leadInclude })
         : Promise.resolve(null),
       hasJobId
         ? prisma.job.findUnique({ where: { id: parsedJobId }, include: jobInclude })
+        : Promise.resolve(null),
+      hasContactId
+        ? prisma.contact.findUnique({
+          where: { id: parsedContactId },
+          select: { id: true, name: true, email: true, phone: true },
+        })
         : Promise.resolve(null),
     ]);
 
@@ -960,10 +981,12 @@ export const getClientFile = async (req, res, next) => {
       resolvedEmail = requestedLead.clientEmail.toLowerCase().trim();
     } else if (requestedJob?.clientEmail) {
       resolvedEmail = requestedJob.clientEmail.toLowerCase().trim();
+    } else if (!resolvedEmail && requestedContact?.email) {
+      resolvedEmail = requestedContact.email.toLowerCase().trim();
     }
 
-    if (!resolvedEmail && !hasLeadId && !hasJobId) {
-      throw ApiError.badRequest('Provide leadId, jobId, or email to load client file');
+    if (!resolvedEmail && !hasLeadId && !hasJobId && !hasContactId) {
+      throw ApiError.badRequest('Provide leadId, jobId, contactId, or email to load client file');
     }
 
     let leads = [];
@@ -988,6 +1011,30 @@ export const getClientFile = async (req, res, next) => {
         : null;
       jobs = [requestedJob];
       leads = linkedLead ? [linkedLead] : [];
+    } else if (hasContactId && requestedContact) {
+      const contactJobs = await prisma.job.findMany({
+        where: {
+          OR: [
+            { contactId: requestedContact.id },
+            ...(resolvedEmail ? [{ clientEmail: resolvedEmail }] : []),
+          ],
+        },
+        include: jobInclude,
+        orderBy: { createdAt: 'desc' },
+      });
+      const contactLeadIds = [...new Set(contactJobs.map((j) => j.leadId).filter(Boolean))];
+      const leadOr = [
+        ...(contactLeadIds.length ? [{ id: { in: contactLeadIds } }] : []),
+        ...(resolvedEmail ? [{ clientEmail: resolvedEmail }] : []),
+      ];
+      jobs = contactJobs;
+      leads = leadOr.length
+        ? await prisma.lead.findMany({
+          where: { OR: leadOr },
+          include: leadInclude,
+          orderBy: { createdAt: 'desc' },
+        })
+        : [];
     } else if (resolvedEmail) {
       [leads, jobs] = await Promise.all([
         prisma.lead.findMany({
@@ -1024,6 +1071,7 @@ export const getClientFile = async (req, res, next) => {
     ]);
 
     const matchedContact =
+      requestedContact ||
       primaryJob?.contact ||
       (emailContact && (!targetClientName || emailContact.name?.trim().toLowerCase() === targetClientName)
         ? emailContact

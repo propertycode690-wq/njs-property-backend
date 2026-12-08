@@ -3,7 +3,7 @@ import { prisma } from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
 import { notifyAdmins } from './adminNotificationService.js';
 import { generateLeadReference } from '../utils/references.js';
-import { ensureCustomerUser } from './customerUserService.js';
+import { ensureCustomerUser, ensureContactRecord } from './customerUserService.js';
 import { mapLsdService } from '../config/lsdServiceMap.js';
 import { sendStage1WelcomeEmail } from './twoStageEmailService.js';
 import { normalizeUkPhoneForStorage } from '../utils/phoneNormalizer.js';
@@ -289,6 +289,12 @@ export const ingestNormalizedLsdLead = async (rawPayload, { ingestionChannel = '
     name: normalized.clientName,
     phone: normalized.clientPhone || '',
   }).catch((e) => console.error('[ensureCustomerUser LSD error]:', e.message));
+
+  await ensureContactRecord({
+    email: normalized.clientEmail,
+    name: normalized.clientName,
+    phone: normalized.clientPhone,
+  }).catch((e) => console.error('[ensureContactRecord LSD error]:', e.message));
 
   // 3b. Send Stage 1 Welcome Email + sample report PDF (unless LSD_TEST_MODE=true)
   let emailSent = false;
@@ -577,6 +583,12 @@ export const ingestLsdWebhookV02 = async (rawPayload = {}) => {
         link: `/admin/leads?highlight=${encodeURIComponent(reference)}`,
       }).catch(() => ({ notified: false }));
       adminNotified = Boolean(notifRes?.notified);
+
+      await ensureContactRecord({
+        email: validEmail,
+        name: clientName,
+        phone: validPhone || '',
+      }).catch((e) => console.error('[ensureContactRecord LSD v0.2 error]:', e.message));
 
       if (validEmail) {
         await ensureCustomerUser({

@@ -461,11 +461,14 @@ export const acceptCustomerQuotation = async (req, res, next) => {
 
     await notifyAdmins('QUOTE_ACCEPTED', {
       customerName: clientName,
+      customerEmail: recipientEmail || undefined,
+      jobId: activeJobId,
+      leadId: quote.leadId || null,
       jobReference: quote.job?.reference || quoteRef,
       amount: `£${totalAmountStr}`,
       summary: `Client accepted quotation ${quoteRef} for ${propertyAddress}. Next: send Terms of Engagement.`,
       link: '/admin/quotes',
-    }, { skipEmail: true }).catch((err) => {
+    }, { skipEmail: !combineAcceptAndSign }).catch((err) => {
       console.error('[Admin Quote Accepted Notification error]:', err.message);
     });
 

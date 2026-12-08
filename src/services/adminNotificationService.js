@@ -112,7 +112,7 @@ const EVENT_CONFIG = {
   },
 };
 
-const defaultSendEmail = async ({ to, subject, html, replyTo }) => {
+const defaultSendEmail = async ({ to, subject, html, replyTo, templateKey, jobId, leadId }) => {
   const from =
     process.env.INBOUND_NOTIFICATION_FROM ||
     process.env.EMAIL_FROM ||
@@ -122,6 +122,10 @@ const defaultSendEmail = async ({ to, subject, html, replyTo }) => {
     to: [to],
     subject,
     html,
+    recipientRole: 'ADMIN',
+    templateKey: templateKey || 'ADMIN_NOTIFICATION',
+    jobId: jobId || null,
+    leadId: leadId || null,
     ...(replyTo ? { replyTo } : {}),
   });
   return { emailSent: result.success, error: result.error };
@@ -264,6 +268,9 @@ export const notifyAdmins = async (event, payload = {}, options = {}) => {
         to: recipient,
         subject,
         html,
+        templateKey: `ADMIN_${event}`,
+        jobId: payload.jobId || null,
+        leadId: payload.leadId || null,
         replyTo: customerEmail || undefined,
       });
     } catch (err) {
