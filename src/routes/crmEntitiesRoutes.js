@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { verifyJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
+import { verifyJWT, authorizeRoles, authorizeOwner } from '../middlewares/authMiddleware.js';
 import {
   listContacts,
   getContactById,
@@ -18,7 +18,7 @@ contactsRouter.use(verifyJWT);
 contactsRouter.use(authorizeRoles('ADMIN'));
 contactsRouter.get('/', listContacts);
 contactsRouter.post('/', createContact);
-contactsRouter.post('/merge', mergeContacts);
+contactsRouter.post('/merge', authorizeOwner, mergeContacts);
 contactsRouter.get('/:id', getContactById);
 contactsRouter.patch('/:id', updateContact);
 
@@ -27,6 +27,6 @@ propertiesRouter.use(verifyJWT);
 propertiesRouter.use(authorizeRoles('ADMIN'));
 propertiesRouter.get('/', listProperties);
 propertiesRouter.post('/', createProperty);
-propertiesRouter.post('/merge', mergeProperties);
+propertiesRouter.post('/merge', authorizeOwner, mergeProperties);
 propertiesRouter.get('/:id', getPropertyById);
 propertiesRouter.patch('/:id', updateProperty);

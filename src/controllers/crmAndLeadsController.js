@@ -455,8 +455,8 @@ export const addInternalNote = async (req, res, next) => {
           jobId: parsedJobId,
           authorId: req.user.id,
           authorName: req.user?.name || req.user?.email || 'Admin',
-          body: cleanTitle !== 'Internal Staff Note (Private)' ? `${cleanTitle}: ${cleanNote}` : cleanNote,
-          visibleToCustomer: false,
+          content: cleanTitle !== 'Internal Staff Note (Private)' ? `${cleanTitle}: ${cleanNote}` : cleanNote,
+          noteType: 'INTERNAL',
         },
       });
     }
@@ -1300,6 +1300,8 @@ export const deleteClientRecord = async (req, res, next) => {
 
     await prisma.$transaction(async (tx) => {
       if (jobIds.length) {
+        await tx.customerReview.deleteMany({ where: { jobId: { in: jobIds } } });
+        await tx.supportTicket.deleteMany({ where: { jobId: { in: jobIds } } });
         await tx.activityEvent.deleteMany({ where: { jobId: { in: jobIds } } });
         await tx.emailLog.deleteMany({ where: { jobId: { in: jobIds } } });
         await tx.callLog.deleteMany({ where: { jobId: { in: jobIds } } });

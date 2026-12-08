@@ -110,6 +110,7 @@ export const onboardSurveyor = async (req, res, next) => {
         role: 'SURVEYOR',
         phone,
         status: 'ACTIVE',
+        require2faSetup: true,
         surveyorProfile: {
           create: {
             accreditation,

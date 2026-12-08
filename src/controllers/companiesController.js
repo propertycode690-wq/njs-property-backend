@@ -114,8 +114,10 @@ export const deleteCompany = async (req, res, next) => {
     const { id } = req.params;
     const companyId = parseInt(id);
 
-    await prisma.company.delete({
-      where: { id: companyId },
+    await prisma.$transaction(async (tx) => {
+      await tx.lead.updateMany({ where: { companyId }, data: { companyId: null } });
+      await tx.job.updateMany({ where: { companyId }, data: { companyId: null } });
+      await tx.company.delete({ where: { id: companyId } });
     });
 
     return ApiResponse.success(res, null, 'Company record removed');

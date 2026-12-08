@@ -51,11 +51,16 @@ export const createQuote = async (req, res, next) => {
     const validUntil = new Date();
     validUntil.setDate(validUntil.getDate() + validDays);
 
+    const rawJobStr = jobId != null ? String(jobId).trim().replace(/^(?:JOB-|job_)/i, '') : '';
+    const rawLeadStr = leadId != null ? String(leadId).trim().replace(/^(?:LEAD-|lead_)/i, '') : '';
+    const parsedJobId = /^\d+$/.test(rawJobStr) ? parseInt(rawJobStr, 10) : null;
+    const parsedLeadId = /^\d+$/.test(rawLeadStr) ? parseInt(rawLeadStr, 10) : null;
+
     const quote = await prisma.quote.create({
       data: {
         reference,
-        jobId: jobId ? parseInt(jobId) : null,
-        leadId: leadId ? parseInt(leadId) : null,
+        jobId: parsedJobId,
+        leadId: parsedLeadId,
         baseFee: fee,
         vatRate,
         vatAmount,

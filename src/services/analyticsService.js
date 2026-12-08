@@ -13,11 +13,19 @@ function buildDateFilter(from, to) {
   return filter;
 }
 
+const analyticsCache = new Map();
+const ANALYTICS_CACHE_TTL_MS = 30 * 1000;
+
 /**
  * Single Query Layer for both Admin Dashboard and Admin CRM Reports.
  * All monetary totals use Prisma.Decimal; zero hardcoded or mock figures.
  */
 export async function getAnalyticsSummary({ from, to } = {}) {
+  const cacheKey = `${from || ''}:${to || ''}`;
+  const cached = analyticsCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
   const dateFilter = buildDateFilter(from, to);
   const createdWhere = dateFilter ? { createdAt: dateFilter } : {};
 
@@ -211,7 +219,7 @@ export async function getAnalyticsSummary({ from, to } = {}) {
     complaintsByCategory[c.category] = (complaintsByCategory[c.category] || 0) + 1;
   }
 
-  return {
+  const summary = {
     totalRevenue: Number(totalPaidDec.toFixed(2)),
     totalRevenueFormatted: totalPaidDec.toFixed(2),
     outstandingCount,
@@ -235,6 +243,8 @@ export async function getAnalyticsSummary({ from, to } = {}) {
       byCategory: complaintsByCategory,
     },
   };
+  analyticsCache.set(cacheKey, { data: summary, expiresAt: Date.now() + ANALYTICS_CACHE_TTL_MS });
+  return summary;
 }
 
 export function buildCsv(headers, rows) {

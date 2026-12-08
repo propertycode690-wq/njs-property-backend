@@ -196,6 +196,7 @@ vi.mock('../src/config/companyConfig.js', () => ({
 
 vi.mock('../src/services/customerUserService.js', () => ({
   ensureCustomerUser: (...args) => mockEnsureCustomerUser(...args),
+  ensureContactRecord: vi.fn(async () => ({ id: 1 })),
   generateActivationToken: () => 'mock-activation-token',
 }));
 

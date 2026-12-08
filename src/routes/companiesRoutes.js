@@ -17,7 +17,7 @@ router.use(authorizeRoles('ADMIN'));
 // Menu 3: Companies Endpoints
 router.get('/', getCompanies);
 router.get('/metrics', getCompaniesMetrics);
-router.post('/merge', mergeCompanies);
+router.post('/merge', authorizeOwner, mergeCompanies);
 router.get('/:id', getCompanyById);
 router.post('/', createCompany);
 router.patch('/:id', updateCompany);

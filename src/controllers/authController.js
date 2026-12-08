@@ -835,6 +835,13 @@ export const setupAdmin2fa = async (req, res, next) => {
     if (!env.ENABLE_ADMIN_2FA) {
       throw ApiError.forbidden('Admin two-factor authentication is currently disabled.');
     }
+    const existing = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { twoFactorEnabled: true },
+    });
+    if (existing?.twoFactorEnabled && !req.twoFactorVerified) {
+      throw ApiError.forbidden('Complete two-factor verification before reconfiguring 2FA.');
+    }
     const secret = generateBase32Secret();
     const encrypted = encryptSecret(secret);
 
@@ -1002,10 +1009,18 @@ export const getAdmin2faStatus = async (req, res, next) => {
   }
 };
 
+const twoFactorFailureMap = new Map();
+const MAX_2FA_ATTEMPTS = 5;
+const TWO_FACTOR_LOCK_MS = 15 * 60 * 1000;
+
 export const verifyAdmin2faSession = async (req, res, next) => {
   try {
     const ipAddress = getClientIp(req);
     const { code, totpCode, emailOtp, backupCode } = req.body || {};
+    const lockEntry = twoFactorFailureMap.get(req.user.id);
+    if (lockEntry && lockEntry.lockedUntil > Date.now()) {
+      throw ApiError.tooManyRequests('Too many failed two-factor verification attempts. Please wait 15 minutes and try again.');
+    }
     const user = await prisma.user.findUnique({
       where: { id: req.user.id },
       include: { surveyorProfile: true },
@@ -1023,9 +1038,15 @@ export const verifyAdmin2faSession = async (req, res, next) => {
       ipAddress,
     });
     if (!verified) {
+      const nextCount = (lockEntry?.count || 0) + 1;
+      twoFactorFailureMap.set(req.user.id, {
+        count: nextCount,
+        lockedUntil: nextCount >= MAX_2FA_ATTEMPTS ? Date.now() + TWO_FACTOR_LOCK_MS : 0,
+      });
       await recordAuthAudit({ userId: user.id, action: 'LOGIN_FAILED', details: 'Invalid 2FA session verification code', ipAddress });
       throw ApiError.unauthorized('Invalid two-factor authentication or backup code.');
     }
+    twoFactorFailureMap.delete(req.user.id);
     const token = signAccessToken(user, { twoFactorVerified: true });
     const safeUser = {
       id: user.id,
@@ -1051,6 +1072,9 @@ export const verifyAdmin2faSession = async (req, res, next) => {
 
 export const regenerateAdminBackupCodes = async (req, res, next) => {
   try {
+    if (!req.twoFactorVerified) {
+      throw ApiError.forbidden('Complete two-factor verification before regenerating backup codes.');
+    }
     const user = await prisma.user.findUnique({ where: { id: req.user.id } });
     if (!user?.twoFactorEnabled) {
       throw ApiError.badRequest('Enable two-factor authentication before generating backup codes.');
@@ -1073,6 +1097,9 @@ export const regenerateAdminBackupCodes = async (req, res, next) => {
 
 export const disableAdmin2fa = async (req, res, next) => {
   try {
+    if (!req.twoFactorVerified) {
+      throw ApiError.forbidden('Complete two-factor verification before disabling 2FA.');
+    }
     await prisma.user.update({
       where: { id: req.user.id },
       data: {

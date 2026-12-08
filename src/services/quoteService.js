@@ -40,7 +40,7 @@ export const issueQuote = async ({
   let job = null;
 
   if (rawLeadId) {
-    const strippedLeadNum = rawLeadId.replace(/^LEAD-/i, '');
+    const strippedLeadNum = rawLeadId.replace(/^(?:LEAD-|lead_)/i, '');
     const numLeadId = /^\d+$/.test(strippedLeadNum) ? parseInt(strippedLeadNum, 10) : null;
     lead = numLeadId
       ? await prisma.lead.findUnique({ where: { id: numLeadId } })
