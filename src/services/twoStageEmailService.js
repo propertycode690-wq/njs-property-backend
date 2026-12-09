@@ -429,7 +429,7 @@ export async function getStageTemplate(stageKey) {
   return prisma.emailTemplate.create({ data: def });
 }
 
-export async function wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome = false) {
+export async function wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome = false, headerTitle = 'NJS PROPERTY GROUP') {
   if (useClientWelcomeChrome) {
     const [signatureHtml, footerLogosHtml] = await Promise.all([
       renderSignatureBlockHtml(),
@@ -437,7 +437,7 @@ export async function wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome = f
     ]);
     return `
       <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
-        ${renderWelcomeHeaderHtml('NJS Property Group')}
+        ${renderWelcomeHeaderHtml('NJS Property Group', 'WELCOME EMAIL')}
         <div style="padding:26px 28px;color:#1e293b;font-size:14px;line-height:1.65;">
           ${bodyHtml}
           ${signatureHtml}
@@ -448,7 +448,7 @@ export async function wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome = f
   }
   return `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
-      ${buildEmailHeader('NJS PROPERTY GROUP')}
+      ${buildEmailHeader(headerTitle)}
       <div style="padding:26px;color:#1e293b;font-size:14px;line-height:1.6;">
         ${bodyHtml}
       </div>
@@ -588,7 +588,13 @@ async function dispatchCustomerStageEmail({
 
     let wrappedHtml = null;
     try {
-      wrappedHtml = await wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome);
+      const stageHeaderTitle =
+        templateKey === 'STAGE_3_QUOTE_REMINDER'
+          ? 'NJS PROPERTY GROUP — QUOTATION REMINDER'
+          : templateKey === 'STAGE_2_QUOTE_ISSUED'
+          ? 'NJS PROPERTY GROUP — OFFICIAL QUOTATION'
+          : 'NJS PROPERTY GROUP';
+      wrappedHtml = await wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome, stageHeaderTitle);
 
       const from = process.env.EMAIL_FROM || 'NJS Property Group <info@njspropertygroup.com>';
       const attemptDedupeKey = `${dedupeKey}:attempt:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`;

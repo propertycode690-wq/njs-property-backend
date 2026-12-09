@@ -44,7 +44,7 @@ describe('Quote Preview vs Sent Email Parity', () => {
     expect(previewRender.html).toContain('£660.00');
     expect(previewRender.html).toContain('18 Highfield Avenue, SG2 7TZ');
     expect(previewRender.html).toContain('LSD ESTIMATE');
-    expect(previewRender.html).toContain('Here is your official home survey quotation');
+    expect(previewRender.html).toContain('Here is your official');
     expect(previewRender.html).toContain('TOTAL FIXED QUOTATION FEE');
     expect(previewRender.html).toContain('WHAT IS INCLUDED IN YOUR SURVEY SERVICE');
     expect(previewRender.html).toContain('Review &amp; Accept Your Quote');

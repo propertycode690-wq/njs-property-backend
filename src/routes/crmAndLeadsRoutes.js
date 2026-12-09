@@ -5,6 +5,7 @@ import {
   markLeadViewed,
   getClientFile,
   archiveClientRecord,
+  unarchiveClientRecord,
   deleteClientRecord,
   updateClientDetails,
   createLead,
@@ -38,6 +39,7 @@ router.get('/metrics', getCrmMetrics);
 router.get('/client-file', getClientFile);
 router.patch('/client-file/details', updateClientDetails);
 router.post('/client-file/archive', authorizeOwner, archiveClientRecord);
+router.post('/client-file/unarchive', authorizeOwner, unarchiveClientRecord);
 router.post('/client-file/delete', authorizeOwner, deleteClientRecord);
 router.post('/', createLead);
 router.post('/lsd/import', importLsdAdmin);

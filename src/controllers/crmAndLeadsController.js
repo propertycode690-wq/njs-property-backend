@@ -1257,6 +1257,9 @@ export const archiveClientRecord = async (req, res, next) => {
       ...(jobIds.length
         ? [prisma.job.updateMany({ where: { id: { in: jobIds } }, data: { cancelled: true, isHistorical: true } })]
         : []),
+      ...(cleanEmail
+        ? [prisma.user.updateMany({ where: { email: cleanEmail }, data: { status: 'INACTIVE' } })]
+        : []),
     ]);
 
     await logActivity({
@@ -1273,6 +1276,50 @@ export const archiveClientRecord = async (req, res, next) => {
       res,
       { archivedLeads: leadIds.length, archivedJobs: jobIds.length },
       'Client record archived successfully.'
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const unarchiveClientRecord = async (req, res, next) => {
+  try {
+    const { email, leadId, jobId, contactId } = req.body || {};
+    if (!email && !leadId && !jobId && !contactId) {
+      throw ApiError.badRequest('Provide email, leadId, jobId, or contactId to unarchive.');
+    }
+
+    const { cleanEmail, leadIds, jobIds } = await resolveClientTargets({ email, leadId, jobId, contactId });
+    if (leadIds.length === 0 && jobIds.length === 0) {
+      throw ApiError.notFound('No matching client leads or jobs found to unarchive.');
+    }
+
+    await prisma.$transaction([
+      ...(leadIds.length
+        ? [prisma.lead.updateMany({ where: { id: { in: leadIds } }, data: { status: 'NEW', isHistorical: false } })]
+        : []),
+      ...(jobIds.length
+        ? [prisma.job.updateMany({ where: { id: { in: jobIds } }, data: { cancelled: false, isHistorical: false } })]
+        : []),
+      ...(cleanEmail
+        ? [prisma.user.updateMany({ where: { email: cleanEmail }, data: { status: 'ACTIVE' } })]
+        : []),
+    ]);
+
+    await logActivity({
+      jobId: jobIds[0] || null,
+      leadId: leadIds[0] || null,
+      actorType: 'ADMIN',
+      actorId: req.user?.id || null,
+      type: 'CLIENT_UNARCHIVED',
+      title: 'Client Unarchived',
+      summary: `Client record (${cleanEmail || `Lead #${leadIds[0] || jobIds[0]}`}) restored to active by ${req.user?.name || req.user?.email || 'Admin'}.`,
+    }).catch(() => { });
+
+    return ApiResponse.success(
+      res,
+      { unarchivedLeads: leadIds.length, unarchivedJobs: jobIds.length },
+      'Client record unarchived successfully.'
     );
   } catch (error) {
     next(error);

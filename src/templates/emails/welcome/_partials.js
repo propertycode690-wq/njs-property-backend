@@ -9,7 +9,7 @@ const escapeHtml = (v = '') =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-export function renderWelcomeHeaderHtml(companyName = 'NJS Property Group') {
+export function renderWelcomeHeaderHtml(companyName = 'NJS Property Group', heading = 'WELCOME EMAIL') {
   return `
     <div style="padding: 20px 26px 14px; background: #ffffff; text-align: right;">
       <div style="display: inline-block; text-align: right;">
@@ -18,7 +18,7 @@ export function renderWelcomeHeaderHtml(companyName = 'NJS Property Group') {
     </div>
     <div style="background: linear-gradient(90deg, #0B1F4D 0%, #1E40AF 100%); padding: 12px 26px; border-bottom: 3px solid #2563EB;">
       <div style="color: #ffffff; font-size: 13px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;">
-        ${escapeHtml(companyName)}
+        ${escapeHtml(companyName)}${heading ? ` &mdash; ${escapeHtml(heading)}` : ''}
       </div>
       <div style="color: #bfdbfe; font-size: 11px; font-weight: 600; margin-top: 2px;">
         RICS Regulated Chartered Surveyors &bull; Independent Property Specialists

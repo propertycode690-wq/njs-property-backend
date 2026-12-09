@@ -542,7 +542,7 @@ async function handlePaymentEmail(req, res, next, isReminder) {
       : `Payment Request: ${job.serviceType} (${job.reference})`;
 
     const html = `
-      ${buildEmailHeader(isReminder ? 'Payment Reminder' : 'Payment Request')}
+      ${buildEmailHeader(isReminder ? 'NJS PROPERTY GROUP — PAYMENT REMINDER' : 'NJS PROPERTY GROUP — PAYMENT REQUEST')}
       <p>Dear ${job.clientName},</p>
       <p>${
         isReminder
