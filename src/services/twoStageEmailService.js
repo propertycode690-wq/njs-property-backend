@@ -1028,7 +1028,9 @@ export async function renderStage2QuoteEmail({
   const feeStr = `£${resolvedTotal.toFixed(2)}`;
   const vatLabel = company.vatStatus === 'REGISTERED' ? 'inc. 20% UK VAT' : 'VAT not applicable';
   const safeAddress = String(propertyAddress || 'Subject Property').trim();
-  const safeService = String(serviceType || 'RICS Home Survey').trim();
+  const safeService = String(serviceType || 'RICS Home Survey')
+    .replace(/\s*\(Matrimonial\/Tax\/Probate\)/gi, '')
+    .trim();
   const safeName = String(clientName || 'Client').trim();
   const safeLink = quoteLink || `${getFrontendBaseUrl()}/customer/my-quotations`;
   const companyPhone = company.telephoneDisplay || company.phoneMain || process.env.COMPANY_PHONE_DISPLAY || '';
@@ -1077,7 +1079,7 @@ export async function renderStage2QuoteEmail({
         RICS REGULATED CHARTERED SURVEYORS
       </div>
       <h2 style="margin:12px 0 8px;font-size:20px;line-height:1.3;font-weight:800;color:#ffffff;">
-        Here is your official home survey quotation
+        Here is your official ${escapeHtml(String(safeService || 'Home Survey').replace(/\b\w/g, (c) => c.toUpperCase()))} Quotation
       </h2>
       <div style="font-size:12px;color:#e2e8f0;">
         <strong>Excellent</strong> <span style="color:#10b981;font-size:14px;">★★★★★</span> 4.9 / 5.0 based on verified client reviews
@@ -1112,13 +1114,7 @@ export async function renderStage2QuoteEmail({
         WHAT IS INCLUDED IN YOUR SURVEY SERVICE
       </div>
       <ul style="margin:0;padding-left:18px;color:#334155;font-size:13px;line-height:1.75;">
-        <li>Comprehensive physical on-site inspection by an accredited RICS surveyor</li>
-        <li>Detailed condition rating for all visible roof structures, walls, timbers, and joinery</li>
-        <li>Damp and moisture profiling using calibrated digital Protimeters</li>
-        <li>Color-coded Traffic-Light defect severity ratings (Condition 1, 2, and 3)</li>
-        <li>High-resolution photographic schedule of all identified issues</li>
-        <li>Professional surveyor commentary on maintenance risks &amp; remediation advice</li>
-        <li>Guidance on potential legal and building regulations questions for your conveyancer</li>
+        ${getQuoteServiceInclusions(safeService).map((item) => `<li>${escapeHtml(item)}</li>`).join('\n        ')}
       </ul>
     </div>
 
@@ -1148,6 +1144,78 @@ export async function renderStage2QuoteEmail({
     totalAmount: resolvedTotal,
     vatLabel,
   };
+}
+
+const QUOTE_SERVICE_INCLUSIONS = {
+  'level-2': [
+    'Comprehensive physical on-site inspection by an accredited RICS surveyor',
+    'Detailed condition rating for all visible roof structures, walls, timbers, and joinery',
+    'Damp and moisture profiling using calibrated digital Protimeters',
+    'Color-coded Traffic-Light defect severity ratings (Condition 1, 2, and 3)',
+    'High-resolution photographic schedule of all identified issues',
+    'Professional surveyor commentary on maintenance risks & remediation advice',
+    'Guidance on potential legal and building regulations questions for your conveyancer',
+  ],
+  'level-2-valuation': [
+    'Comprehensive physical on-site inspection by an accredited RICS surveyor',
+    'Detailed condition rating for all visible roof structures, walls, timbers, and joinery',
+    'Damp and moisture profiling using calibrated digital Protimeters',
+    'Color-coded Traffic-Light defect severity ratings (Condition 1, 2, and 3)',
+    'Formal RICS Market Valuation and Insurance Reinstatement Cost figure',
+    'High-resolution photographic schedule of all identified issues',
+    'Guidance on potential legal and building regulations questions for your conveyancer',
+  ],
+  'level-3': [
+    'Detailed, in-depth visual inspection of accessible structure, fabric, roof spaces, walls, and joinery',
+    'Thorough analysis of construction materials, building defects, and structural or maintenance risks',
+    'Damp and moisture profiling using calibrated digital Protimeters',
+    'Clear defect severity ratings (Condition 1, 2, and 3) with high-resolution photographic evidence',
+    'Practical repair, maintenance, and further-investigation recommendations',
+    'Guidance on potential legal, boundary, and building regulations matters for your conveyancer',
+  ],
+  'level-3-valuation': [
+    'Detailed, in-depth visual inspection of accessible structure, fabric, roof spaces, walls, and joinery',
+    'Thorough analysis of construction materials, building defects, and structural or maintenance risks',
+    'Damp and moisture profiling using calibrated digital Protimeters',
+    'Clear defect severity ratings (Condition 1, 2, and 3) with high-resolution photographic evidence',
+    'Formal RICS Market Valuation and Insurance Reinstatement Cost figure',
+    'Guidance on potential legal, boundary, and building regulations matters for your conveyancer',
+  ],
+  valuation: [
+    'Independent RICS Red Book compliant Market Valuation prepared by a RICS Registered Valuer',
+    'Physical visual inspection of readily accessible areas and property measurement assessment',
+    'Comparable market evidence and local market analysis supporting the valuation figure',
+    'Formal written valuation report prepared in accordance with RICS Standard Valuation Terms',
+  ],
+  damp: [
+    'Targeted visual and non-intrusive inspection of reported damp, condensation, mould, or timber concerns',
+    'Moisture profiling and digital Protimeter readings across affected walls, floors, and accessible timbers',
+    'Identification of likely moisture mechanisms (rising damp, penetrating damp, condensation, or leaks)',
+    'Photographic schedule and clear recommendations for remedial works, monitoring, or specialist follow-up',
+  ],
+  defect: [
+    'Visual, non-intrusive inspection limited to readily accessible areas (no opening up or destructive testing)',
+    'Focused assessment of the specific observable building defects identified at the time of inspection',
+    'High-resolution photographic schedule and commentary on the nature and apparent significance of defects',
+    'Practical recommendations for repair, maintenance, or further specialist investigation',
+  ],
+  snagging: [
+    'Visual, non-intrusive inspection of readily accessible internal and external areas of the new-build property',
+    'Identification of observable workmanship defects, unfinished items, cosmetic snags, and fitting issues',
+    'High-resolution photographic snagging schedule detailing each item and its location',
+    'Clear, actionable snagging list to share with your developer or builder prior to completion/handover',
+  ],
+  'expert-witness': [
+    'Independent, impartial expert opinion prepared to assist the Court under CPR Part 35 and Practice Direction 35',
+    'Non-destructive visual inspection limited to safe access and the agreed scope of instruction',
+    'Structured CPR Part 35 compliant Expert Witness Report addressing the agreed issues',
+    'Availability to respond to proportionate written clarification questions under CPR 35.6 where instructed',
+  ],
+};
+
+function getQuoteServiceInclusions(serviceName = '') {
+  const slug = resolveWelcomeServiceSlug(serviceName);
+  return QUOTE_SERVICE_INCLUSIONS[slug] || QUOTE_SERVICE_INCLUSIONS['level-2'];
 }
 
 /**
