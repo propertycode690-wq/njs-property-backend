@@ -90,7 +90,10 @@ export function parseContractPackSections(contentText = '', templateId = '') {
     { key: 'ACCEPTANCE', re: /^(Client acceptance|ACCEPTANCE|YOU HAVE READ AND UNDERSTOOD THIS ORDER)\b/i },
     { key: 'PAYMENT', re: /^(PAYMENT|UPON SIGNING DOCUMENT, PAYMENT)\b/i },
     { key: 'CANCELLATION_FORM', re: /^(OPTIONAL CANCELLATION FORM|SUBJECT:\s*SURVEY CANCELLATION NOTICE)\b/i },
-    { key: 'TERMS_CLAUSES', re: /^(NJS PROPERTY GROUP LTD TERMS OF ENGAGEMENT|1\s+Our agreement|TERMS AND CONDITIONS)\b/i },
+    {
+      key: 'TERMS_CLAUSES',
+      re: /^(NJS PROPERTY GROUP LTD(?:\s+STANDARD)?\s+TERMS OF ENGAGEMENT|NJS PROPERTY GROUP LTD\s*-\s*TERMS AND CONDITIONS|RICS STANDARD VALUATION TERMS AND CONDITIONS|1\s+Our agreement|TERMS AND CONDITIONS)\b/i,
+    },
     { key: 'COMPLAINTS_CHP', re: /^(Complaints|COMPLAINTS HANDLING|Complaints handling)\b/i },
     { key: 'PRIVACY_NOTICE', re: /^(PRIVACY AND CLIENT INFORMATION|PRIVACY NOTICE|Data protection and privacy)\b/i },
     { key: 'INTERNAL_REVIEW_CHECKLIST', re: /^Review checklist before client issue\b/i },

@@ -55,7 +55,7 @@ e.g: cracks to brickwork, damp, roof tiles slipping, etc
 [[t|1|r:1|m:1|id:survey_purpose                                                                                              ]]
 
 Type of Survey
-[[t|0|p:1|id:survey_type     ]]dsdddddddddddddddddddddd
+[[t|0|p:1|id:survey_type     ]]
 Fee for Survey including VAT
 
 £[[t|0|p:1|id:total_quote     ]]

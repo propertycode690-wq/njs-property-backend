@@ -8,17 +8,19 @@ import { ApiResponse } from '../utils/ApiResponse.js';
  */
 export const getUsersAndRoles = async (req, res, next) => {
   try {
-    const { role, status, search } = req.query;
-    const where = {
+    const { role, status, search, page, limit } = req.query;
+    const baseWhere = {
       email: { not: { startsWith: 'deleted_' } },
     };
 
-    if (role) where.role = role.toUpperCase();
     if (status && status.toUpperCase() !== 'ALL') {
-      where.status = status.toUpperCase();
+      baseWhere.status = status.toUpperCase();
     } else if (!status) {
-      where.status = { not: 'INACTIVE' };
+      baseWhere.status = { not: 'INACTIVE' };
     }
+
+    const where = { ...baseWhere };
+    if (role) where.role = role.toUpperCase();
     if (search) {
       where.OR = [
         { name: { contains: search } },
@@ -27,26 +29,75 @@ export const getUsersAndRoles = async (req, res, next) => {
       ];
     }
 
-    const users = await prisma.user.findMany({
-      where,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        phone: true,
-        avatar: true,
-        status: true,
-        createdAt: true,
-        updatedAt: true,
-        surveyorProfile: true,
-        _count: {
-          select: {
-            assignedJobs: true,
-            clientJobs: true,
-          },
+    const selectFields = {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      phone: true,
+      avatar: true,
+      status: true,
+      createdAt: true,
+      updatedAt: true,
+      surveyorProfile: true,
+      _count: {
+        select: {
+          assignedJobs: true,
+          clientJobs: true,
         },
       },
+    };
+
+    const hasPagination = page !== undefined || limit !== undefined;
+    if (hasPagination) {
+      const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+      const parsedLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
+      const skip = (parsedPage - 1) * parsedLimit;
+
+      const [users, filteredCount, roleGroups] = await Promise.all([
+        prisma.user.findMany({
+          where,
+          select: selectFields,
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: parsedLimit,
+        }),
+        role || search ? prisma.user.count({ where }) : Promise.resolve(null),
+        prisma.user.groupBy({
+          by: ['role'],
+          where: baseWhere,
+          _count: { _all: true },
+        }),
+      ]);
+
+      const countByRole = roleGroups.reduce((acc, g) => {
+        acc[g.role] = g._count._all;
+        return acc;
+      }, {});
+      const adminCount = countByRole.ADMIN || 0;
+      const surveyorCount = countByRole.SURVEYOR || 0;
+      const customerCount = countByRole.CUSTOMER || 0;
+      const allCount = roleGroups.reduce((sum, g) => sum + g._count._all, 0);
+      const total = filteredCount !== null ? filteredCount : allCount;
+
+      return ApiResponse.success(res, {
+        users,
+        total,
+        page: parsedPage,
+        limit: parsedLimit,
+        totalPages: Math.max(1, Math.ceil(total / parsedLimit)),
+        counts: {
+          all: allCount,
+          super_admin: adminCount,
+          surveyor: surveyorCount,
+          customer: customerCount,
+        },
+      });
+    }
+
+    const users = await prisma.user.findMany({
+      where,
+      select: selectFields,
       orderBy: { createdAt: 'desc' },
     });
 

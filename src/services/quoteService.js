@@ -261,7 +261,7 @@ export const issueQuote = async ({
     }
 
     return createdQuote;
-  });
+  }, { maxWait: 10000, timeout: 15000 });
 
   // 5. Ensure Customer User exists in users table (Status: PENDING if new)
   let customerUser = null;

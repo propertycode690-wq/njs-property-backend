@@ -25,6 +25,10 @@ const prismaClientSingleton = () => {
   const pooledUrl = buildPooledDbUrl(process.env.DATABASE_URL);
   return new PrismaClient({
     ...(pooledUrl ? { datasources: { db: { url: pooledUrl } } } : {}),
+    transactionOptions: {
+      maxWait: 10000,
+      timeout: 20000,
+    },
     log: process.env.DEBUG_PRISMA === 'true' ? ['query', 'error', 'warn'] : ['error', 'warn'],
   });
 };

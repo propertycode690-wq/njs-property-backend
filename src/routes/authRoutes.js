@@ -3,6 +3,7 @@ import {
   register,
   login,
   getMe,
+  updateMe,
   logout,
   changePassword,
   activatePortal,
@@ -36,6 +37,7 @@ router.post('/activate', tokenActionRateLimiter, activatePortal);
 router.post('/forgot-password', forgotPasswordRateLimiter, forgotPassword);
 router.post('/reset-password', tokenActionRateLimiter, resetPassword);
 router.get('/me', verifyJWT, getMe);
+router.patch('/me', verifyJWT, updateMe);
 router.post('/change-password', verifyJWT, changePassword);
 router.get('/2fa/status', verifyJWT, authorizeRoles('ADMIN', 'SURVEYOR'), getAdmin2faStatus);
 router.post('/2fa/setup', tokenActionRateLimiter, verifyJWT, authorizeRoles('ADMIN', 'SURVEYOR'), setupAdmin2fa);

@@ -1095,6 +1095,55 @@ export const regenerateAdminBackupCodes = async (req, res, next) => {
   }
 };
 
+export const updateMe = async (req, res, next) => {
+  try {
+    const { name, phone, avatar } = req.body || {};
+    const updateData = {};
+    if (name !== undefined) {
+      const trimmed = String(name).trim();
+      if (!trimmed) throw ApiError.badRequest('Name cannot be empty.');
+      updateData.name = trimmed;
+    }
+    if (phone !== undefined) updateData.phone = phone ? String(phone).trim() : null;
+    if (avatar !== undefined) {
+      if (!avatar) {
+        updateData.avatar = null;
+      } else if (typeof avatar === 'string' && avatar.startsWith('data:image/')) {
+        const match = avatar.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
+        if (match) {
+          const fs = await import('fs');
+          const path = await import('path');
+          const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+          const dir = path.join(process.cwd(), 'uploads', 'avatars');
+          fs.mkdirSync(dir, { recursive: true });
+          const filename = `user-${req.user.id}-${Date.now()}.${ext}`;
+          fs.writeFileSync(path.join(dir, filename), Buffer.from(match[2], 'base64'));
+          updateData.avatar = `/uploads/avatars/${filename}`;
+        }
+      } else if (typeof avatar === 'string' && avatar.length <= 500) {
+        updateData.avatar = avatar;
+      }
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: req.user.id },
+      data: updateData,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        phone: true,
+        avatar: true,
+        status: true,
+      },
+    });
+    return ApiResponse.success(res, { user: updatedUser }, 'Profile updated successfully.');
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const disableAdmin2fa = async (req, res, next) => {
   try {
     if (!req.twoFactorVerified) {

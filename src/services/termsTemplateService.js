@@ -306,6 +306,22 @@ export const renderTermsFromTemplate = async ({
     totalAmount !== null && totalAmount !== undefined
       ? `£${Number(totalAmount).toFixed(2)}`
       : 'As per issued quotation';
+  const hasAmount = totalAmount !== null && totalAmount !== undefined && !Number.isNaN(Number(totalAmount));
+  const totalNum = hasAmount ? Number(totalAmount) : null;
+  const vatNum = hasAmount
+    ? quote?.vatAmount !== null && quote?.vatAmount !== undefined
+      ? Number(quote.vatAmount)
+      : company.vatStatus === 'REGISTERED'
+      ? Number((totalNum - totalNum / 1.2).toFixed(2))
+      : 0
+    : null;
+  const netNum = hasAmount
+    ? quote?.baseFee !== null && quote?.baseFee !== undefined
+      ? Number(quote.baseFee)
+      : Number((totalNum - vatNum).toFixed(2))
+    : null;
+  const netFeeDisplay = netNum !== null ? `£${netNum.toFixed(2)}` : 'As per issued quotation';
+  const vatFeeDisplay = vatNum !== null ? `£${vatNum.toFixed(2)}` : 'As per issued quotation';
   const agentSummary = [job?.estateAgentName, job?.estateAgentPhone, job?.estateAgentEmail].filter(Boolean).join(', ');
   const keyholderSummary = [job?.keyholderName, job?.keyholderPhone, job?.keyholderEmail].filter(Boolean).join(', ');
   const vendorSummary = [job?.vendorName, job?.vendorPhone].filter(Boolean).join(', ');
@@ -345,7 +361,19 @@ export const renderTermsFromTemplate = async ({
     .replace(/\[\[t\|[^\]]*id:access_details[^\]]*\]\]/gi, accessDetails)
     .replace(/\[\[t\|[^\]]*id:survey_purpose[^\]]*\]\]/gi, 'Residential property inspection / valuation')
     .replace(/\[\[t\|[^\]]*id:survey_type[^\]]*\]\]/gi, resolvedService)
-    .replace(/\[\[t\|[^\]]*id:total_quote[^\]]*\]\]/gi, feeNumericStr);
+    .replace(/\[\[t\|[^\]]*id:total_quote[^\]]*\]\]/gi, feeNumericStr)
+    .replace(/\[\[s\|1\|[^\]]*\]\]/gi, customerSupplied.signatureText || 'Electronic acceptance (signed by Client)')
+    .replace(
+      /\[\[s\|2\|[^\]]*\]\]/gi,
+      secondClientName && secondClientName !== 'None'
+        ? 'Electronic acceptance (signed by Additional Client)'
+        : 'N/A'
+    )
+    .replace(/\[\[d\|1\|[^\]]*\]\]/gi, currentDateStr)
+    .replace(
+      /\[\[d\|2\|[^\]]*\]\]/gi,
+      secondClientName && secondClientName !== 'None' ? currentDateStr : 'N/A'
+    );
 
   // Check for any unmapped [[t|...]] merge tags
   const unmappedSb = body.match(/\[\[t\|[^\]]+\]\]/gi);
@@ -355,7 +383,47 @@ export const renderTermsFromTemplate = async ({
     }
   }
 
-  // 2. Replace bracket placeholders [...]
+  // 2. Replace context-labeled [Complete here] fields before generic bracket fallback
+  const labeledCompleteReplacements = [
+    [/(Full Name\s+)\[Complete here\](\s+)\[Complete here\]/gi, `$1${clientName}$2${secondClientName}`],
+    [/(Full Name\s+)\[Complete here\]/gi, `$1${clientName}`],
+    [/(\bAddress\s+)\[Complete here\]/gi, `$1${correspondenceAddress}`],
+    [/(Telephone\s+)\[Complete here\]/gi, `$1${clientPhone}`],
+    [/(Email\s+)\[Complete here\]/gi, `$1${clientEmail || 'N/A'}`],
+    [/(Address of the property to be surveyed:\s+)\[Complete here\]/gi, `$1${propertyAddress}`],
+    [/(Purchase price\s+)£\[Complete here\]/gi, `$1£${purchasePrice}`],
+    [/(Rightmove\/ zoopla\/ property details link\s+)\[Complete here\]/gi, `$1${job?.propertyLink || 'N/A'}`],
+    [/(Estate Agent, Address, Email and telephone number:\s+)\[Complete here\]/gi, `$1${accessDetails}`],
+    [/(Purpose of Survey:\s*\(issues\/\s*concerns\)[\s\S]{0,120}?)\[Complete here\]/gi, '$1Residential property inspection / valuation'],
+    [/(PRINT NAME:\s*)\[Complete here\]/gi, `$1${clientName}`],
+    [/(ADD[’']L\. CLIENT NAME:\s*)\[Complete here\]/gi, `$1${secondClientName}`],
+    [/(Fees and regulatory monitoring[\s\S]*?\.)\s+\[Complete here\]\s+\[Complete here\]/gi, '$1'],
+    [/(Correspondence Address:\s+)\[Complete here\]/gi, `$1${correspondenceAddress}`],
+    [/(Job Reference:\s*)\[Complete here\]/gi, `$1${jobRef}`],
+    [/(Survey Address:\s*)\[Complete here\]/gi, `$1${propertyAddress}`],
+    [/(Client Name:\s+)\[Complete here\]/gi, `$1${clientName}`],
+    [/(Additional Client:\s+)\[Complete here\]/gi, `$1${secondClientName}`],
+    [
+      /(Signature:\s+)\[Complete here\](\s+Signature:\s+)\[Complete here\]/gi,
+      `$1${clientName} (Electronic signature on execution)$2${
+        secondClientName && secondClientName !== 'None'
+          ? `${secondClientName} (Electronic signature on execution)`
+          : 'N/A'
+      }`,
+    ],
+    [/(Signature:\s+)\[Complete here\]/gi, `$1${clientName} (Electronic signature on execution)`],
+    [
+      /(Date:\s*)\[Complete here\](\s+Date:\s*)\[Complete here\]/gi,
+      `$1${currentDateStr}$2${secondClientName && secondClientName !== 'None' ? currentDateStr : 'N/A'}`,
+    ],
+    [/(Date:\s*)\[Complete here\]/gi, `$1${currentDateStr}`],
+  ];
+
+  for (const [rx, val] of labeledCompleteReplacements) {
+    body = body.replace(rx, val);
+  }
+
+  // 3. Replace bracket placeholders [...]
   const bracketMap = [
     [/\[Confirm firm RICS registration number\]/gi, company.ricsFirmNumber || '[Confirm firm RICS registration number]'],
     [
@@ -376,7 +444,13 @@ export const renderTermsFromTemplate = async ({
     [/\[Reference\]/gi, jobRef],
     [/\[Order reference\]/gi, jobRef],
     [/\[service\]/gi, resolvedService],
+    [/£\[Total fee\]/gi, feeDisplay],
     [/\[Total fee\]/gi, feeDisplay],
+    [
+      /Survey £\[\s*\];\s*valuation and reinstatement £\[\s*\];\s*net total £\[\s*\]/gi,
+      `Combined net total ${netFeeDisplay} (survey & valuation allocation per Order)`,
+    ],
+    [/VAT £\[\s*\];\s*total £\[\s*\]/gi, `VAT ${vatFeeDisplay}; total ${feeDisplay}`],
     [/\[Date\]/g, inspectionDate],
     [/\[date\]/g, currentDateStr],
     [/\[Confirm exact date before report issue\]/gi, reportDate],
