@@ -409,7 +409,7 @@ export const acceptCustomerQuotation = async (req, res, next) => {
       }
 
       return { jobId: activeJobId, quote: updatedQuote };
-    }, { maxWait: 5000, timeout: 15000 });
+    }, { maxWait: 10000, timeout: 25000 });
 
     const activeJobId = transactionResult.jobId;
 

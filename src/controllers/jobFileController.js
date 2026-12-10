@@ -19,6 +19,8 @@ const inlinePatchSchema = z
     postcode: z.string().trim().min(2).max(16).optional(),
     serviceType: z.string().trim().min(1).max(191).optional(),
     fee: z.union([z.number(), z.string()]).optional(),
+    totalIncVat: z.union([z.number(), z.string()]).optional(),
+    vatRate: z.union([z.number(), z.string()]).optional(),
     inspectionDate: z.string().nullable().optional(),
     inspectionTime: z.string().trim().max(64).nullable().optional(),
     surveyorId: z.union([z.number().int().positive(), z.null()]).optional(),
@@ -303,6 +305,25 @@ export const inlineUpdateJobFile = async (req, res, next) => {
 
     let feePropagation = null;
     let newFee = null;
+    let requestedVatRate = null;
+    let requestedTotalIncVat = null;
+
+    if (payload.vatRate !== undefined) {
+      const vr = Number(payload.vatRate);
+      if (!Number.isFinite(vr) || vr < 0 || vr > 100) {
+        throw ApiError.badRequest('VAT rate must be between 0 and 100');
+      }
+      requestedVatRate = Math.round(vr * 100) / 100;
+    }
+
+    if (payload.totalIncVat !== undefined) {
+      const t = Number(payload.totalIncVat);
+      if (!Number.isFinite(t) || t < 0) {
+        throw ApiError.badRequest('Total inc VAT must be a non-negative number');
+      }
+      requestedTotalIncVat = Math.round(t * 100) / 100;
+    }
+
     if (payload.fee !== undefined) {
       const n = Number(payload.fee);
       if (!Number.isFinite(n) || n < 0) {
@@ -320,63 +341,84 @@ export const inlineUpdateJobFile = async (req, res, next) => {
         });
       }
 
-      if (newFee !== null) {
+      if (newFee !== null || requestedTotalIncVat !== null || requestedVatRate !== null) {
         const latestQuote = existing.quotes[0] || null;
         const hasPaidInvoice = existing.invoices.some((i) => i.status === 'PAID');
-        const vatRate = latestQuote ? Number(latestQuote.vatRate) : 20;
-        const vatAmount = Math.round(newFee * (vatRate / 100) * 100) / 100;
-        const totalAmount = Math.round((newFee + vatAmount) * 100) / 100;
+        const vatRate = requestedVatRate !== null ? requestedVatRate : (latestQuote ? Number(latestQuote.vatRate) : 20);
 
-        if (!latestQuote) {
-          const created = await tx.quote.create({
-            data: {
-              reference: `Q-${existing.reference}-R1`,
-              jobId,
-              leadId: existing.leadId,
-              baseFee: newFee,
-              vatRate,
-              vatAmount,
-              totalAmount,
-              status: 'DRAFT',
-            },
-          });
-          feePropagation = { action: 'CREATED_DRAFT_QUOTE', quoteId: created.id, paidInvoiceUntouched: hasPaidInvoice };
-          changeDiffs.push(`fee: 'none' -> '${newFee.toFixed(2)}' (draft quote created)`);
-        } else if (latestQuote.status === 'DRAFT') {
-          const oldFee = Number(latestQuote.baseFee);
-          if (oldFee !== newFee) {
-            await tx.quote.update({
-              where: { id: latestQuote.id },
-              data: { baseFee: newFee, vatAmount, totalAmount },
-            });
-            feePropagation = { action: 'UPDATED_DRAFT_QUOTE', quoteId: latestQuote.id, paidInvoiceUntouched: hasPaidInvoice };
-            changeDiffs.push(`fee: '${oldFee.toFixed(2)}' -> '${newFee.toFixed(2)}' (draft quote updated)`);
-          }
-        } else {
-          // Already issued/sent/accepted: create a revision, never silently overwrite a paid invoice
-          const oldFee = Number(latestQuote.baseFee);
-          if (oldFee !== newFee) {
-            const revNum = existing.quotes.length + 1;
+        let computedBaseFee = newFee;
+        let vatAmount = 0;
+        let totalAmount = 0;
+
+        if (requestedTotalIncVat !== null) {
+          totalAmount = requestedTotalIncVat;
+          computedBaseFee = Math.round((totalAmount / (1 + vatRate / 100)) * 100) / 100;
+          vatAmount = Math.round((totalAmount - computedBaseFee) * 100) / 100;
+        } else if (computedBaseFee !== null) {
+          vatAmount = Math.round(computedBaseFee * (vatRate / 100) * 100) / 100;
+          totalAmount = Math.round((computedBaseFee + vatAmount) * 100) / 100;
+        } else if (latestQuote) {
+          computedBaseFee = Number(latestQuote.baseFee);
+          vatAmount = Math.round(computedBaseFee * (vatRate / 100) * 100) / 100;
+          totalAmount = Math.round((computedBaseFee + vatAmount) * 100) / 100;
+        }
+
+        if (computedBaseFee !== null) {
+          if (!latestQuote) {
             const created = await tx.quote.create({
               data: {
-                reference: `Q-${existing.reference}-R${revNum}-${Date.now().toString().slice(-4)}`,
+                reference: `Q-${existing.reference}-R1`,
                 jobId,
                 leadId: existing.leadId,
-                baseFee: newFee,
+                baseFee: computedBaseFee,
                 vatRate,
                 vatAmount,
                 totalAmount,
                 status: 'DRAFT',
               },
             });
-            feePropagation = {
-              action: 'CREATED_REVISION_QUOTE',
-              quoteId: created.id,
-              paidInvoiceUntouched: hasPaidInvoice,
-            };
-            changeDiffs.push(
-              `fee: '${oldFee.toFixed(2)}' -> '${newFee.toFixed(2)}' (revision ${created.reference} created${hasPaidInvoice ? '; paid invoice preserved' : ''})`
-            );
+            feePropagation = { action: 'CREATED_DRAFT_QUOTE', quoteId: created.id, paidInvoiceUntouched: hasPaidInvoice };
+            changeDiffs.push(`fee: 'none' -> '${computedBaseFee.toFixed(2)}' (inc VAT '${totalAmount.toFixed(2)}' @ ${vatRate}%, draft quote created)`);
+          } else if (latestQuote.status === 'DRAFT') {
+            const oldFee = Number(latestQuote.baseFee);
+            const oldVatRate = Number(latestQuote.vatRate);
+            const oldTotal = Number(latestQuote.totalAmount);
+            if (oldFee !== computedBaseFee || oldVatRate !== vatRate || oldTotal !== totalAmount) {
+              await tx.quote.update({
+                where: { id: latestQuote.id },
+                data: { baseFee: computedBaseFee, vatRate, vatAmount, totalAmount },
+              });
+              feePropagation = { action: 'UPDATED_DRAFT_QUOTE', quoteId: latestQuote.id, paidInvoiceUntouched: hasPaidInvoice };
+              changeDiffs.push(`fee: '${oldFee.toFixed(2)}' -> '${computedBaseFee.toFixed(2)}' (inc VAT '${totalAmount.toFixed(2)}' @ ${vatRate}%, draft quote updated)`);
+            }
+          } else {
+            // Already issued/sent/accepted: create a revision, never silently overwrite a paid invoice
+            const oldFee = Number(latestQuote.baseFee);
+            const oldVatRate = Number(latestQuote.vatRate);
+            const oldTotal = Number(latestQuote.totalAmount);
+            if (oldFee !== computedBaseFee || oldVatRate !== vatRate || oldTotal !== totalAmount) {
+              const revNum = existing.quotes.length + 1;
+              const created = await tx.quote.create({
+                data: {
+                  reference: `Q-${existing.reference}-R${revNum}-${Date.now().toString().slice(-4)}`,
+                  jobId,
+                  leadId: existing.leadId,
+                  baseFee: computedBaseFee,
+                  vatRate,
+                  vatAmount,
+                  totalAmount,
+                  status: 'DRAFT',
+                },
+              });
+              feePropagation = {
+                action: 'CREATED_REVISION_QUOTE',
+                quoteId: created.id,
+                paidInvoiceUntouched: hasPaidInvoice,
+              };
+              changeDiffs.push(
+                `fee: '${oldFee.toFixed(2)}' -> '${computedBaseFee.toFixed(2)}' (inc VAT '${totalAmount.toFixed(2)}' @ ${vatRate}%, revision ${created.reference} created${hasPaidInvoice ? '; paid invoice preserved' : ''})`
+              );
+            }
           }
         }
       }

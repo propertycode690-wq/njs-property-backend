@@ -412,7 +412,26 @@ export async function ensureStageTemplatesSeeded() {
   for (const def of Object.values(DEFAULT_STAGE_TEMPLATES)) {
     const existing = await prisma.emailTemplate.findUnique({ where: { stageKey: def.stageKey } });
     if (existing) {
-      results.push(existing);
+      const isLegacyDraftWelcome =
+        def.stageKey.startsWith('STAGE_1_WELCOME_') &&
+        (String(existing.name || '').includes('Draft') ||
+          String(existing.bodyHtml || '').includes('Our team holds accreditations') ||
+          (def.stageKey === 'STAGE_1_WELCOME_DEFECT' &&
+            !String(existing.bodyHtml || '').includes('How Does the Defect Inspection Process Work')));
+
+      if (isLegacyDraftWelcome && def.bodyHtml) {
+        const updated = await prisma.emailTemplate.update({
+          where: { stageKey: def.stageKey },
+          data: {
+            name: def.name,
+            subject: def.subject,
+            bodyHtml: def.bodyHtml,
+          },
+        });
+        results.push(updated);
+      } else {
+        results.push(existing);
+      }
     } else {
       const created = await prisma.emailTemplate.create({ data: def });
       results.push(created);
