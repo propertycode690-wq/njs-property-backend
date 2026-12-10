@@ -23,6 +23,22 @@ const TEMPLATES_DIR = path.resolve(__dirname, '../templates/terms');
 
 export const TERMS_TEMPLATE_CATALOG = [
   {
+    templateId: 'level_2_and_3_2026',
+    version: '2026-12',
+    effectiveFrom: '2026-12-10',
+    title: 'RICS Level 2 & Level 3 Survey Terms of Engagement (2026)',
+    sourceDoc: 'level 2 and 3 - 2026.docx',
+    file: 'level_2_and_3_2026.md',
+  },
+  {
+    templateId: 'snagging_terms',
+    version: '2026-12',
+    effectiveFrom: '2026-12-10',
+    title: 'Snagging Inspection Terms and Conditions',
+    sourceDoc: 'SNAGGING TERMS AND CONDITIONS.docx',
+    file: 'snagging_terms.md',
+  },
+  {
     templateId: 'terms_l2_l3_nov_2024',
     version: '2024-11',
     effectiveFrom: '2024-11-01',
@@ -103,16 +119,18 @@ export const SERVICE_GROUPS = [
   { key: 'LEVEL_3_VALUATION', label: 'Level 3 Building Survey with Valuation' },
   { key: 'VALUATION', label: 'RICS Standard / Red Book Valuation' },
   { key: 'DAMP_TIMBER', label: 'Damp & Timber Survey' },
-  { key: 'DEFECT_SNAGGING', label: 'Specific Defect / Snagging Report' },
+  { key: 'SNAGGING', label: 'Snagging Inspection' },
+  { key: 'DEFECT_SNAGGING', label: 'Specific Defect Report' },
   { key: 'EXPERT_WITNESS', label: 'CPR Part 35 Expert Witness' },
 ];
 
 export const PROPOSED_SERVICE_MAPPING = {
-  LEVEL_2_AND_3: 'terms_l2_l3_nov_2024',
+  LEVEL_2_AND_3: 'level_2_and_3_2026',
   LEVEL_2_VALUATION: 'level_2_with_valuation',
   LEVEL_3_VALUATION: 'level_3_with_valuation',
   VALUATION: 'rics_standard_valuation',
   DAMP_TIMBER: 'damp_and_timber',
+  SNAGGING: 'snagging_terms',
   DEFECT_SNAGGING: 'defect_report',
   EXPERT_WITNESS: 'cpr_part_35_expert_witness',
 };
@@ -125,7 +143,10 @@ export function classifyServiceGroup(serviceType = '') {
   if (lower.includes('damp') || lower.includes('timber')) {
     return 'DAMP_TIMBER';
   }
-  if (lower.includes('defect') || lower.includes('snagging')) {
+  if (lower.includes('snagging') || lower.includes('snag')) {
+    return 'SNAGGING';
+  }
+  if (lower.includes('defect')) {
     return 'DEFECT_SNAGGING';
   }
   if (lower.includes('level 3') || lower.includes('building survey')) {

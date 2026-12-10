@@ -224,9 +224,15 @@ export const notifyAdmins = async (event, payload = {}, options = {}) => {
     .filter(Boolean)
     .join('');
 
+  const isLsdSource =
+    String(payload.source || '').toLowerCase().includes('local surveyors direct') ||
+    String(payload.source || '').toUpperCase().includes('LSD');
+
   const bannerTitle =
     event === 'QUOTE_REQUEST'
-      ? 'NJS PROPERTY GROUP — NEW WEBSITE ENQUIRY'
+      ? isLsdSource
+        ? 'NJS PROPERTY GROUP — NEW LSD ENQUIRY'
+        : 'NJS PROPERTY GROUP — NEW WEBSITE ENQUIRY'
       : event === 'QUOTE_ACCEPTED'
       ? 'NJS PROPERTY GROUP — QUOTE ACCEPTED'
       : `NJS PROPERTY GROUP — ${title.toUpperCase()}`;

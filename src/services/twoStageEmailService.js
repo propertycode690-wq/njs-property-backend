@@ -803,7 +803,8 @@ export async function renderWelcomeEmailForService({
     loginToBookButton,
   };
 
-  const subject = renderTemplateStrict(tpl.subject, vars);
+  const rawSubject = renderTemplateStrict(tpl.subject, vars).trim();
+  const subject = /^\[WELCOME EMAIL\]/i.test(rawSubject) ? rawSubject : `[WELCOME EMAIL] ${rawSubject}`;
   let bodyHtml = renderTemplateStrict(tpl.bodyHtml, vars);
   bodyHtml = stripAttachmentMentionWhenEmpty(bodyHtml, loadedAttachments.length);
 
