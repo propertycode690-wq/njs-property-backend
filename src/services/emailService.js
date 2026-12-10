@@ -621,7 +621,7 @@ export const sendQuoteAcceptedEmail = async ({
         subject: `[ACTION REQUIRED] Quote Accepted by ${clientName || 'Client'}: ${quoteRef} (£${totalAmount || ''})`,
         html: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
-            ${buildEmailHeader('NJS OPERATIONS — QUOTE ACCEPTED', 'Client Instruction Confirmed')}
+            ${buildEmailHeader('NJS PROPERTY GROUP — QUOTE ACCEPTED', 'Client Instruction Confirmed')}
             <div style="padding: 24px; color: #1e293b; font-size: 14px; line-height: 1.6;">
               <p><strong>Instruction Confirmed:</strong> Client <strong>${escapeHtml(clientName)}</strong> has accepted quotation <strong>${escapeHtml(quoteRef)}</strong>.</p>
               <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin: 16px 0;">
@@ -998,7 +998,7 @@ export const sendInspectionBookedEmail = async ({
         subject: `[INSPECTION CONFIRMED] ${jobRef}: ${propertyAddress || 'Subject Property'} (${formattedDate})`,
         html: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
-            ${buildEmailHeader('NJS OPERATIONS — INSPECTION SCHEDULED', 'Inspection Confirmed')}
+            ${buildEmailHeader('NJS PROPERTY GROUP — INSPECTION SCHEDULED', 'Inspection Confirmed')}
             <div style="padding: 24px; color: #1e293b; font-size: 14px; line-height: 1.6;">
               <p><strong>Rota Notice:</strong> Physical survey inspection confirmed for <strong>${escapeHtml(propertyAddress || jobRef)}</strong>.</p>
               <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin: 16px 0;">

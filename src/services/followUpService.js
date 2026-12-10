@@ -97,7 +97,7 @@ export async function sendDailyFollowUpDigest() {
     subject: `Daily Follow-Up Digest (${due.length} due) — NJS Property Group`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
-        ${buildEmailHeader('NJS OPERATIONS — FOLLOW-UP DIGEST', `${due.length} CRM Follow-Up(s) Due`)}
+        ${buildEmailHeader('NJS PROPERTY GROUP — FOLLOW-UP DIGEST', `${due.length} CRM Follow-Up(s) Due`)}
         <div style="padding: 24px; color: #1e293b; font-size: 14px; line-height: 1.6;">
           <p>You have <strong>${due.length}</strong> CRM follow-up(s) due:</p>
           <ul>${listHtml}</ul>

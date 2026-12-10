@@ -228,8 +228,8 @@ export const notifyAdmins = async (event, payload = {}, options = {}) => {
     event === 'QUOTE_REQUEST'
       ? 'NJS PROPERTY GROUP — NEW WEBSITE ENQUIRY'
       : event === 'QUOTE_ACCEPTED'
-      ? 'NJS OPERATIONS — QUOTE ACCEPTED'
-      : `NJS OPERATIONS — ${title.toUpperCase()}`;
+      ? 'NJS PROPERTY GROUP — QUOTE ACCEPTED'
+      : `NJS PROPERTY GROUP — ${title.toUpperCase()}`;
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; color: #1e293b;">
