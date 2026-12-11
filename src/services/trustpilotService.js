@@ -3,6 +3,7 @@ import { prisma } from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
 import { sendViaProvider } from './emailProvider.js';
 import { buildEmailHeader, buildEmailFooter } from './emailService.js';
+import { isUserInactiveByEmail } from './emailAutomationService.js';
 
 export const DEFAULT_TRUSTPILOT_URL = 'https://www.trustpilot.com/review/njspropertygroup.com';
 
@@ -162,6 +163,7 @@ export async function runReviewInvitationScan({ forceNow = false } = {}) {
 
     const email = inv.job?.clientEmail;
     if (!email || !email.includes('@')) continue;
+    if (await isUserInactiveByEmail(email)) continue;
 
     const trackingUrl = `${frontendBase}/r/${inv.token}`;
 

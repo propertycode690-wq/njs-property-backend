@@ -1205,10 +1205,20 @@ export const getClientFile = async (req, res, next) => {
 };
 
 async function resolveClientTargets({ email, leadId, jobId, contactId }) {
-  const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+  let cleanEmail = email ? String(email).trim().toLowerCase() : '';
   const parsedLeadId = leadId ? parseInt(leadId, 10) : null;
   const parsedJobId = jobId ? parseInt(jobId, 10) : null;
   const parsedContactId = contactId ? parseInt(contactId, 10) : null;
+
+  if (!cleanEmail && parsedContactId && !Number.isNaN(parsedContactId)) {
+    const contactRow = await prisma.contact.findUnique({
+      where: { id: parsedContactId },
+      select: { email: true },
+    });
+    if (contactRow?.email) {
+      cleanEmail = String(contactRow.email).trim().toLowerCase();
+    }
+  }
 
   const leadOr = [];
   if (parsedLeadId && !Number.isNaN(parsedLeadId)) leadOr.push({ id: parsedLeadId });
@@ -1219,9 +1229,10 @@ async function resolveClientTargets({ email, leadId, jobId, contactId }) {
   if (parsedLeadId && !Number.isNaN(parsedLeadId)) jobOr.push({ leadId: parsedLeadId });
   if (cleanEmail) jobOr.push({ clientEmail: cleanEmail });
 
-  const [leads, jobs] = await Promise.all([
+  const [leads, jobs, matchingUser] = await Promise.all([
     leadOr.length ? prisma.lead.findMany({ where: { OR: leadOr }, select: { id: true, clientEmail: true } }) : Promise.resolve([]),
     jobOr.length ? prisma.job.findMany({ where: { OR: jobOr }, select: { id: true, clientEmail: true, contactId: true } }) : Promise.resolve([]),
+    cleanEmail ? prisma.user.findUnique({ where: { email: cleanEmail }, select: { id: true } }) : Promise.resolve(null),
   ]);
 
   const leadIds = [...new Set(leads.map((l) => l.id))];
@@ -1231,7 +1242,7 @@ async function resolveClientTargets({ email, leadId, jobId, contactId }) {
     ...jobs.map((j) => j.contactId).filter(Boolean),
   ])];
 
-  return { cleanEmail, leadIds, jobIds, contactIds };
+  return { cleanEmail, leadIds, jobIds, contactIds, userExists: Boolean(matchingUser) };
 }
 
 /**
@@ -1245,9 +1256,9 @@ export const archiveClientRecord = async (req, res, next) => {
       throw ApiError.badRequest('Provide email, leadId, jobId, or contactId to archive.');
     }
 
-    const { cleanEmail, leadIds, jobIds } = await resolveClientTargets({ email, leadId, jobId, contactId });
-    if (leadIds.length === 0 && jobIds.length === 0) {
-      throw ApiError.notFound('No matching client leads or jobs found to archive.');
+    const { cleanEmail, leadIds, jobIds, userExists } = await resolveClientTargets({ email, leadId, jobId, contactId });
+    if (leadIds.length === 0 && jobIds.length === 0 && !userExists) {
+      throw ApiError.notFound('No matching client leads, jobs, or user account found to archive.');
     }
 
     await prisma.$transaction([
@@ -1289,9 +1300,9 @@ export const unarchiveClientRecord = async (req, res, next) => {
       throw ApiError.badRequest('Provide email, leadId, jobId, or contactId to unarchive.');
     }
 
-    const { cleanEmail, leadIds, jobIds } = await resolveClientTargets({ email, leadId, jobId, contactId });
-    if (leadIds.length === 0 && jobIds.length === 0) {
-      throw ApiError.notFound('No matching client leads or jobs found to unarchive.');
+    const { cleanEmail, leadIds, jobIds, userExists } = await resolveClientTargets({ email, leadId, jobId, contactId });
+    if (leadIds.length === 0 && jobIds.length === 0 && !userExists) {
+      throw ApiError.notFound('No matching client leads, jobs, or user account found to unarchive.');
     }
 
     await prisma.$transaction([

@@ -530,7 +530,6 @@ export const renderTermsFromTemplate = async ({
   const particularsHeader = [
     '====================================================================',
     `SURVEY ENGAGEMENT ORDER SUMMARY (Ref: ${jobRef})`,
-    `Template: ${tmpl.title} (${tmpl.templateId} v${tmpl.version}, effective ${tmpl.effectiveFrom})`,
     `Company: ${company.companyLegalName} (Company No. ${company.companyNumber})`,
     `Registered Office: ${company.registeredOfficeAddress}`,
     ...(company.ricsFirmNumber ? [`RICS Firm Registration No: ${company.ricsFirmNumber}`] : []),
@@ -589,9 +588,6 @@ export const generateAndStoreSignedTermsPdf = async ({
     doc.text(`Job Ref: ${job?.reference || term.jobId}`);
     doc.text(`Property: ${job?.propertyAddress || 'Subject Property'}`);
     doc.text(`Client: ${term.clientName} (${term.clientEmail})`);
-    if (term.templateId) {
-      doc.text(`Template: ${term.templateId} (v${term.templateVersion || '1'})`);
-    }
     doc.moveDown(0.75);
     doc.moveTo(50, doc.y).lineTo(545, doc.y).stroke();
     doc.moveDown(0.75);

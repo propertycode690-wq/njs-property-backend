@@ -490,7 +490,7 @@ export const sendInvoiceReceiptEmail = async ({
       subject: `[PAYMENT CONFIRMED] £${amount} Received from ${clientName || 'Client'} (Inv #${invoiceRef})`,
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
-          ${buildEmailHeader('NJS ACCOUNTS — PAYMENT CONFIRMED', 'Invoice Settled & Cleared')}
+          ${buildEmailHeader('NJS PROPERTY GROUP — PAYMENT CONFIRMED', 'Invoice Settled & Cleared')}
           <div style="padding: 24px; color: #1e293b; font-size: 14px; line-height: 1.6;">
             <p><strong>Accounts Notice:</strong> Payment has been verified and settled for invoice <strong>${escapeHtml(invoiceRef)}</strong>.</p>
             <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin: 16px 0;">
@@ -1144,7 +1144,7 @@ export const sendReportReadyEmail = async ({
         subject: `[REPORT DELIVERED] Certified RICS Survey Report Dispatched to ${formattedClientName} (${jobRef})`,
         html: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
-            ${buildEmailHeader('NJS QA DESK — REPORT DELIVERED', 'Instruction Lifecycle Complete')}
+            ${buildEmailHeader('NJS PROPERTY GROUP — REPORT DELIVERED', 'Instruction Lifecycle Complete')}
             <div style="padding: 24px; color: #1e293b; font-size: 14px; line-height: 1.6;">
               <p><strong>QA Sign-off Notice:</strong> The official certified survey report for <strong>${escapeHtml(propertyAddress || jobRef)}</strong> has been delivered to <strong>${escapeHtml(formattedClientName)}</strong>.</p>
               <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin: 16px 0;">

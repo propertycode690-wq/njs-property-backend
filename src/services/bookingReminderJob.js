@@ -2,6 +2,7 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { sendBookingReminderEmail } from './emailService.js';
+import { isUserInactiveByEmail } from './emailAutomationService.js';
 import { formatLondonDate, formatLondonTime } from '../utils/londonTime.js';
 
 const MAX_REMINDERS = 2;
@@ -50,6 +51,10 @@ export const runBookingReminderScan = async ({
     }
 
     if (!job.clientEmail || !job.clientEmail.includes('@')) {
+      continue;
+    }
+
+    if (await isUserInactiveByEmail(job.clientEmail)) {
       continue;
     }
 
@@ -164,6 +169,8 @@ export const runAppointmentReminderScan = async () => {
     ].filter(Boolean);
 
     for (const r of recipients) {
+      if (await isUserInactiveByEmail(r.email)) continue;
+
       const dedupeKey = `${windowKey}_appt_${appt.id}_${r.role}`;
       const existing = await prisma.emailLog.findUnique({ where: { dedupeKey } });
       if (existing) continue;

@@ -27,9 +27,12 @@ export function renderWelcomeHeaderHtml(companyName = 'NJS Property Group', head
   `;
 }
 
-export function renderActivationBlockHtml({ isActive = false, activationUrl = '', portalDescriptionHtml = '' }) {
+export function renderActivationBlockHtml({ isActive = false, activationUrl = '', portalDescriptionHtml = '', hideButton = false }) {
   if (isActive) {
     return `<p style="margin: 14px 0;">Your client portal account is already active — please log in to your secure client portal below.</p>`;
+  }
+  if (hideButton) {
+    return portalDescriptionHtml || '';
   }
   const safeUrl = escapeHtml(activationUrl || '#');
   return `
@@ -40,12 +43,19 @@ export function renderActivationBlockHtml({ isActive = false, activationUrl = ''
   `;
 }
 
-export function renderLoginToBookButtonHtml(loginUrl = '') {
+export function renderLoginToBookButtonHtml(loginUrl = '', { isActive = false, activationUrl = '', showActivateBelow = false } = {}) {
   const safeUrl = escapeHtml(loginUrl || '#');
+  const activateBtnHtml =
+    showActivateBelow && !isActive
+      ? `
+    <div style="text-align: center; margin: 12px 0 24px;">
+      <a href="${escapeHtml(activationUrl || '#')}" style="background: #0B1F4D; color: #ffffff; padding: 13px 28px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13.5px; letter-spacing: 0.4px; text-transform: uppercase;">Activate Customer Account</a>
+    </div>`
+      : '';
   return `
-    <div style="text-align: center; margin: 24px 0;">
+    <div style="text-align: center; margin: 24px 0 ${activateBtnHtml ? '12px' : '24px'};">
       <a href="${safeUrl}" style="background: #0B1F4D; color: #ffffff; padding: 13px 30px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13.5px; letter-spacing: 0.4px; text-transform: uppercase;">Login to Book</a>
-    </div>
+    </div>${activateBtnHtml}
   `;
 }
 

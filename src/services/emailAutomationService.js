@@ -181,6 +181,23 @@ export async function renderAutomationTemplate(eventKey, rawContext = {}) {
 }
 
 /**
+ * Returns true if a User record exists for `email` with status INACTIVE or BLOCKED.
+ */
+export async function isUserInactiveByEmail(email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) return false;
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email: cleanEmail },
+      select: { status: true },
+    });
+    return Boolean(user && (user.status === 'INACTIVE' || user.status === 'BLOCKED'));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Idempotent event email dispatch with EmailLog persistence.
  * Sending the same (eventKey, jobId, to) twice produces only 1 email.
  */
@@ -188,6 +205,9 @@ export async function dispatchAutomatedEventEmail({ eventKey, to, jobId = null, 
   const recipient = String(to || '').trim().toLowerCase();
   if (!recipient || !recipient.includes('@')) {
     return { sent: false, skipped: true, reason: 'INVALID_RECIPIENT' };
+  }
+  if (await isUserInactiveByEmail(recipient)) {
+    return { sent: false, skipped: true, reason: 'USER_INACTIVE' };
   }
 
   const resolvedDedupeKey = dedupeKey || `${eventKey}_job_${jobId ?? 'none'}_${recipient}`;
