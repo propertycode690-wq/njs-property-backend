@@ -761,11 +761,12 @@ export async function renderWelcomeEmailForService({
   const fullName = String(lead?.clientName || user?.name || 'Client').trim();
   const customerFirstName = fullName.split(/\s+/)[0] || 'Client';
 
-  const hasAddress = Boolean(String(lead?.propertyAddress || '').trim());
+  const rawAddress = String(lead?.propertyAddress || '').trim();
+  const hasAddress = Boolean(rawAddress) && !/^(uk property|uk property enquiry|subject property|n\/a)$/i.test(rawAddress);
   const rawPostcode = String(lead?.postcode || '').trim();
   const validPostcode = rawPostcode && rawPostcode.toUpperCase() !== 'N/A' ? rawPostcode : '';
   const propertyAddress = hasAddress
-    ? [lead.propertyAddress.trim(), validPostcode].filter(Boolean).join(', ')
+    ? [rawAddress, validPostcode && !rawAddress.toUpperCase().includes(validPostcode.toUpperCase()) ? validPostcode : ''].filter(Boolean).join(', ')
     : validPostcode || 'your enquiry';
 
   const isActive = user?.status === 'ACTIVE';
@@ -1026,6 +1027,7 @@ export async function renderStage2QuoteEmail({
   quote = null,
   clientName = 'Client',
   propertyAddress = 'Subject Property',
+  postcode = '',
   serviceType = 'RICS Home Survey',
   quoteLink = '',
   vatStatus = null,
@@ -1063,7 +1065,13 @@ export async function renderStage2QuoteEmail({
   const resolvedDiscount = Number(discount || 0);
   const feeStr = `£${resolvedTotal.toFixed(2)}`;
   const vatLabel = company.vatStatus === 'REGISTERED' ? 'inc. 20% UK VAT' : 'VAT not applicable';
-  const safeAddress = String(propertyAddress || 'Subject Property').trim();
+  const rawAddr = String(propertyAddress || '').trim();
+  const isPlaceholderAddr = /^(uk property|uk property enquiry|subject property|n\/a)$/i.test(rawAddr);
+  const rawPostcode = String(postcode || '').trim();
+  const validPostcode = rawPostcode && rawPostcode.toUpperCase() !== 'N/A' ? rawPostcode : '';
+  const safeAddress = !isPlaceholderAddr && rawAddr
+    ? (validPostcode && !rawAddr.toUpperCase().includes(validPostcode.toUpperCase()) ? `${rawAddr}, ${validPostcode}` : rawAddr)
+    : validPostcode || 'your property enquiry';
   const safeService = String(serviceType || 'RICS Home Survey')
     .replace(/\s*\(Matrimonial\/Tax\/Probate\)/gi, '')
     .replace(/\s*\((with\s+(?:RICS\s+)?Valuation)\)/gi, ' $1')
@@ -1076,7 +1084,7 @@ export async function renderStage2QuoteEmail({
   const vars = {
     customerName: safeName,
     propertyAddress: safeAddress,
-    service: safeService,
+    service: safeService.toUpperCase(),
     fee: feeStr,
     link: safeLink,
   };
@@ -1112,13 +1120,13 @@ export async function renderStage2QuoteEmail({
 
   const bodyHtml = `
     <div style="background:#0B1F4D;color:#ffffff;border-radius:14px;padding:22px 20px;text-align:center;margin-bottom:20px;">
-      <h2 style="margin:0 0 8px;font-size:20px;line-height:1.35;font-weight:800;color:#ffffff;">
-        Here is your official<br />
-        ${escapeHtml(String(safeService || 'Home Survey').replace(/\b\w/g, (c) => c.toUpperCase()))}<br />
-        Quotation
-      </h2>
+      <div style="margin:0 0 8px;font-size:20px;line-height:1.35;font-weight:800;color:#ffffff;">
+        <div style="margin:0;">Here is your official</div>
+        <div style="margin:2px 0;">${escapeHtml(String(safeService || 'Home Survey').replace(/\b\w/g, (c) => c.toUpperCase()))}</div>
+        <div style="margin:0;">Quotation</div>
+      </div>
       <div style="font-size:12px;color:#e2e8f0;">
-        <strong>Excellent</strong> <span style="color:#10b981;font-size:14px;">★★★★★</span>
+        Rated <strong>EXCELLENT</strong> on Trustpilot ⭐️⭐️⭐️⭐️⭐️
       </div>
     </div>
 
@@ -1262,6 +1270,7 @@ export async function sendStage2QuoteIssuedEmail({
   to,
   clientName,
   propertyAddress,
+  postcode = '',
   serviceType,
   quoteLink,
   discount = 0,
@@ -1278,7 +1287,8 @@ export async function sendStage2QuoteIssuedEmail({
   const rendered = await renderStage2QuoteEmail({
     quote,
     clientName: clientName || 'Client',
-    propertyAddress: propertyAddress || 'Subject Property',
+    propertyAddress: propertyAddress || '',
+    postcode,
     serviceType: serviceType || 'RICS Home Survey',
     quoteLink,
     discount,

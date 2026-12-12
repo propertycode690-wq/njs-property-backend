@@ -280,6 +280,7 @@ export const issueQuote = async ({
         clientName,
         activationToken,
         propertyAddress,
+        postcode: lead?.postcode || job?.postcode || '',
       });
     }
   } catch (userErr) {
@@ -313,6 +314,7 @@ export const issueQuote = async ({
       to: clientEmail,
       clientName: partyDisplayName,
       propertyAddress,
+      postcode: lead?.postcode || job?.postcode || '',
       serviceType: targetSurveyType,
       quoteLink: targetQuoteLink,
       discount: parsedDiscount,

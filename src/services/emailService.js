@@ -1464,11 +1464,19 @@ export const sendPortalActivationEmail = async ({
   clientName,
   activationToken,
   propertyAddress,
+  postcode,
 }) => {
   const formattedClientName = capitalizeName(clientName);
   const subject = `Activate Your NJS Client Portal — NJS Property Group`;
   const frontendBase = getFrontendBaseUrl();
   const activationLink = `${frontendBase}/activate?token=${encodeURIComponent(activationToken)}`;
+  const rawAddr = String(propertyAddress || '').trim();
+  const isPlaceholderAddr = /^(uk property|uk property enquiry|subject property|n\/a)$/i.test(rawAddr);
+  const rawPostcode = String(postcode || '').trim();
+  const validPostcode = rawPostcode && rawPostcode.toUpperCase() !== 'N/A' ? rawPostcode : '';
+  const resolvedProperty = !isPlaceholderAddr && rawAddr
+    ? (validPostcode && !rawAddr.toUpperCase().includes(validPostcode.toUpperCase()) ? `${rawAddr}, ${validPostcode}` : rawAddr)
+    : validPostcode;
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(11, 31, 77, 0.06);">
@@ -1476,7 +1484,7 @@ export const sendPortalActivationEmail = async ({
       <div style="padding: 28px; color: #1e293b; font-size: 14px; line-height: 1.6;">
         <h2 style="color: #0B1F4D; font-size: 18px; margin-top: 0;">Activate Your Portal &amp; Set Your Password</h2>
         <p>Dear ${escapeHtml(formattedClientName)},</p>
-        <p>Your secure NJS Property Group Client Portal account has been created${propertyAddress ? ` regarding <strong>${escapeHtml(propertyAddress)}</strong>` : ''}.</p>
+        <p>Your secure NJS Property Group Client Portal account has been created${resolvedProperty ? ` regarding <strong>${escapeHtml(resolvedProperty)}</strong>` : ''}.</p>
         <p>Your portal allows you to easily:</p>
         <ul style="padding-left: 20px; color: #334155; font-size: 13px; line-height: 1.8;">
           <li>Review and accept your formal RICS survey quote</li>
