@@ -1,3 +1,5 @@
+import { formatLondonDate } from './londonTime.js';
+
 /**
  * Central DTO allow-list helpers for Customer and Surveyor responses.
  * Prevents accidental leakage of internal notes, key collection details,
@@ -27,6 +29,7 @@ export const CUSTOMER_JOB_SELECT = {
   inspectionDate: true,
   inspectionTime: true,
   estimatedTurnaroundDays: true,
+  reportDueDate: true,
   reportPdfUrl: true,
   reportGeneratedAt: true,
   qaApprovedAt: true,
@@ -55,6 +58,7 @@ export const SURVEYOR_JOB_SELECT = {
   vendorPhone: true,
   accessInstructions: true,
   estimatedTurnaroundDays: true,
+  reportDueDate: true,
   reportPdfUrl: true,
   reportGeneratedAt: true,
   qaApprovedAt: true,
@@ -223,6 +227,8 @@ export const toSurveyorJobDTO = (job) => {
     parkingDetails: job.parkingDetails ?? null,
     clientAccessNote: job.clientAccessNote ?? null,
     estimatedTurnaroundDays: job.estimatedTurnaroundDays,
+    reportDueDate: job.reportDueDate || null,
+    reportDueDateYmd: job.reportDueDate ? formatLondonDate(job.reportDueDate) : null,
     reportPdfUrl: job.reportPdfUrl,
     reportGeneratedAt: job.reportGeneratedAt,
     qaApprovedAt: job.qaApprovedAt,

@@ -43,27 +43,21 @@ export function renderActivationBlockHtml({ isActive = false, activationUrl = ''
   `;
 }
 
-export function renderLoginToBookButtonHtml(loginUrl = '', { isActive = false, activationUrl = '', showActivateBelow = false } = {}) {
-  const safeUrl = escapeHtml(loginUrl || '#');
-  const activateBtnHtml =
-    showActivateBelow && !isActive
-      ? `
-    <div style="text-align: center; margin: 12px 0 24px;">
-      <a href="${escapeHtml(activationUrl || '#')}" style="background: #0B1F4D; color: #ffffff; padding: 13px 28px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13.5px; letter-spacing: 0.4px; text-transform: uppercase;">Activate Customer Account</a>
-    </div>`
-      : '';
-  return `
-    <div style="text-align: center; margin: 24px 0 ${activateBtnHtml ? '12px' : '24px'};">
-      <a href="${safeUrl}" style="background: #0B1F4D; color: #ffffff; padding: 13px 30px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13.5px; letter-spacing: 0.4px; text-transform: uppercase;">Login to Book</a>
-    </div>${activateBtnHtml}
+  export function renderLoginToBookButtonHtml(loginUrl = '', { isActive = false, activationUrl = '' } = {}) {
+    const targetUrl = !isActive && activationUrl ? activationUrl : loginUrl || '#';
+    const safeUrl = escapeHtml(targetUrl);
+    return `
+    <div style="text-align: center; margin: 24px 0;">
+      <a href="${safeUrl}" style="background: #0B1F4D; color: #ffffff; padding: 13px 30px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13.5px; letter-spacing: 0.4px; text-transform: uppercase;">LOGIN TO BOOK NOW</a>
+    </div>
   `;
-}
+  }
 
-export async function renderSignatureBlockHtml() {
-  const company = await getCompanyConfig();
-  const phoneDisplay = String(company.phoneMain || '').trim();
-  const emailDisplay = String(company.emailInfo || '').trim();
-  return `
+  export async function renderSignatureBlockHtml() {
+    const company = await getCompanyConfig();
+    const phoneDisplay = String(company.phoneMain || '').trim();
+    const emailDisplay = String(company.emailInfo || '').trim();
+    return `
     <div style="margin-top: 22px; font-size: 13.5px; line-height: 1.55; color: #1e293b;">
       <p style="margin: 0 0 10px; font-style: italic;">Kind Regards,</p>
       <p style="margin: 0; font-weight: 800; color: #0B1F4D;">NATASHA SHERGILL (AssocRICS, LLB Hons, MEWI, MCIOB, MRPSA)</p>
@@ -73,42 +67,42 @@ export async function renderSignatureBlockHtml() {
       ${emailDisplay ? `<p style="margin: 2px 0;"><a href="mailto:${escapeHtml(emailDisplay)}" style="color: #0B1F4D; text-decoration: none;">${escapeHtml(emailDisplay)}</a></p>` : ''}
     </div>
   `;
-}
-
-/**
- * Renders footer accreditation logos present in the repo (CIOB, RICS Regulated, RPSA, Expert Witness Institute).
- */
-export function renderWelcomeFooterLogosHtml() {
-  const logoUrl = getLogoUrl();
-  if (!logoUrl) return '';
-  let origin = '';
-  try {
-    origin = new URL(logoUrl).origin;
-  } catch {
-    return '';
   }
 
-  const logos = [
-    { file: 'ciob-logo.png', alt: 'CIOB — The Chartered Institute of Building', width: 120, height: 48 },
-    { file: 'rics-regulated-logo.jpeg', alt: 'Regulated by RICS', width: 110, height: 52 },
-    { file: 'rpsa-logo.png', alt: 'RPSA — Residential Property Surveyors Association', width: 120, height: 48 },
-    { file: 'ewi-logo.jpg', alt: 'Expert Witness Institute — Full Member', width: 135, height: 42 },
-  ];
+  /**
+   * Renders footer accreditation logos present in the repo (CIOB, RICS Regulated, RPSA, Expert Witness Institute).
+   */
+  export function renderWelcomeFooterLogosHtml() {
+    const logoUrl = getLogoUrl();
+    if (!logoUrl) return '';
+    let origin = '';
+    try {
+      origin = new URL(logoUrl).origin;
+    } catch {
+      return '';
+    }
 
-  const cells = logos
-    .map(
-      (l) => `
+    const logos = [
+      { file: 'ciob-logo.png', alt: 'CIOB — The Chartered Institute of Building', width: 120, height: 48 },
+      { file: 'rics-regulated-logo.jpeg', alt: 'Regulated by RICS', width: 110, height: 52 },
+      { file: 'rpsa-logo.png', alt: 'RPSA — Residential Property Surveyors Association', width: 120, height: 48 },
+      { file: 'ewi-logo.jpg', alt: 'Expert Witness Institute — Full Member', width: 135, height: 42 },
+    ];
+
+    const cells = logos
+      .map(
+        (l) => `
         <td align="center" style="padding: 8px 12px; vertical-align: middle;">
           <img src="${escapeHtml(`${origin}/images/${l.file}`)}" alt="${escapeHtml(l.alt)}" width="${l.width}" height="${l.height}" style="width: ${l.width}px; height: ${l.height}px; object-fit: contain; display: block; border: 0;" />
         </td>`
-    )
-    .join('');
+      )
+      .join('');
 
-  return `
+    return `
     <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid #e2e8f0; text-align: center;">
       <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto; border-collapse: collapse;">
         <tr>${cells}</tr>
       </table>
     </div>
   `;
-}
+  }

@@ -172,14 +172,67 @@ export const getMessageContacts = async (req, res, next) => {
         },
       ];
 
+      // Assigned Surveyor Direct Channels (conv-sc-{jobId})
+      const assignedJobs = await prisma.job.findMany({
+        where: {
+          cancelled: false,
+          surveyorId: { not: null },
+          OR: [
+            { clientId: currentUserId },
+            ...(currentUserEmail ? [{ clientEmail: currentUserEmail.toLowerCase().trim() }] : []),
+          ],
+        },
+        select: {
+          id: true,
+          reference: true,
+          propertyAddress: true,
+          surveyorId: true,
+          surveyor: { select: { id: true, name: true, email: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      let totalScUnread = 0;
+      for (const j of assignedJobs) {
+        if (!j.surveyor) continue;
+        const scConvId = `conv-sc-${j.id}`;
+        const [latestScMsg, scUnread] = await Promise.all([
+          prisma.message.findFirst({ where: { conversationId: scConvId }, orderBy: { createdAt: 'desc' } }),
+          prisma.message.count({
+            where: { conversationId: scConvId, senderId: { not: currentUserId }, readByCustomer: false },
+          }),
+        ]);
+        totalScUnread += scUnread;
+        const scTime = latestScMsg ? latestScMsg.createdAt : new Date();
+        customerContacts.push({
+          id: scConvId,
+          userId: j.surveyor.id,
+          jobId: j.id,
+          name: `${j.surveyor.name} (Surveyor)`,
+          email: j.surveyor.email || '',
+          role: 'SURVEYOR',
+          roleTitle: `Direct Surveyor • ${j.reference}`,
+          avatar: String(j.surveyor.name || 'SV').slice(0, 2).toUpperCase(),
+          lastMessage: latestScMsg ? latestScMsg.content : `Direct chat for ${j.propertyAddress || j.reference}`,
+          time: new Date(scTime).toDateString() === new Date().toDateString()
+            ? new Date(scTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+            : 'Today',
+          lastMessageTime: scTime,
+          online: true,
+          unread: scUnread > 0,
+          unreadCount: scUnread,
+        });
+      }
+
+      const combinedUnread = unreadCount + totalScUnread;
       return ApiResponse.success(res, {
         contacts: customerContacts,
         total: customerContacts.length,
         totalAll: customerContacts.length,
-        totalNeedsReply: unreadCount > 0 ? 1 : 0,
-        unreadMsgCount: unreadCount,
+        totalNeedsReply: combinedUnread > 0 ? 1 : 0,
+        unreadMsgCount: combinedUnread,
         page: 1,
-        limit: 1,
+        limit: customerContacts.length,
         hasMore: false,
       });
     }
@@ -237,14 +290,66 @@ export const getMessageContacts = async (req, res, next) => {
         },
       ];
 
+      // Assigned Client Direct Channels (conv-sc-{jobId}) — strictly isolated from Admin-Client chat
+      const assignedClientJobs = await prisma.job.findMany({
+        where: {
+          cancelled: false,
+          OR: [
+            { surveyorId: currentUserId },
+            ...(currentUserEmail ? [{ surveyor: { email: currentUserEmail.toLowerCase().trim() } }] : []),
+          ],
+        },
+        select: {
+          id: true,
+          reference: true,
+          propertyAddress: true,
+          clientId: true,
+          clientName: true,
+          clientEmail: true,
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      let totalScUnread = 0;
+      for (const j of assignedClientJobs) {
+        const scConvId = `conv-sc-${j.id}`;
+        const [latestScMsg, scUnread] = await Promise.all([
+          prisma.message.findFirst({ where: { conversationId: scConvId }, orderBy: { createdAt: 'desc' } }),
+          prisma.message.count({
+            where: { conversationId: scConvId, senderId: { not: currentUserId }, readByCustomer: false },
+          }),
+        ]);
+        totalScUnread += scUnread;
+        const scTime = latestScMsg ? latestScMsg.createdAt : new Date();
+        surveyorContacts.push({
+          id: scConvId,
+          userId: j.clientId || null,
+          jobId: j.id,
+          name: `${j.clientName || 'Client'} (Client)`,
+          email: j.clientEmail || '',
+          role: 'CUSTOMER',
+          roleTitle: `Direct Client • ${j.reference}`,
+          avatar: String(j.clientName || 'CL').slice(0, 2).toUpperCase(),
+          lastMessage: latestScMsg ? latestScMsg.content : `Direct client chat for ${j.propertyAddress || j.reference}`,
+          time: new Date(scTime).toDateString() === new Date().toDateString()
+            ? new Date(scTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+            : 'Today',
+          lastMessageTime: scTime,
+          online: true,
+          unread: scUnread > 0,
+          unreadCount: scUnread,
+        });
+      }
+
+      const combinedUnread = unreadCount + totalScUnread;
       return ApiResponse.success(res, {
         contacts: surveyorContacts,
         total: surveyorContacts.length,
         totalAll: surveyorContacts.length,
-        totalNeedsReply: unreadCount > 0 ? 1 : 0,
-        unreadMsgCount: unreadCount,
+        totalNeedsReply: combinedUnread > 0 ? 1 : 0,
+        unreadMsgCount: combinedUnread,
         page: 1,
-        limit: 1,
+        limit: surveyorContacts.length,
         hasMore: false,
       });
     }
@@ -422,6 +527,61 @@ export const getMessageContacts = async (req, res, next) => {
       formatContactItem(u, latestMsgByUserId, unreadCountByUserId)
     );
     const pageContacts = [...messagedSlice, ...nonMessagedContacts];
+
+    // Also include active Surveyor <-> Client direct threads (conv-sc-{jobId}) for Admin monitoring on page 1
+    if (page === 1 && filter !== 'needs_reply') {
+      const scMessages = await prisma.message.findMany({
+        where: { conversationId: { startsWith: 'conv-sc-' } },
+        orderBy: { createdAt: 'desc' },
+        select: { conversationId: true, content: true, createdAt: true, readByAdmin: true },
+      });
+      const latestScMap = new Map();
+      const scUnreadMap = new Map();
+      for (const m of scMessages) {
+        if (!latestScMap.has(m.conversationId)) latestScMap.set(m.conversationId, m);
+        if (!m.readByAdmin) scUnreadMap.set(m.conversationId, (scUnreadMap.get(m.conversationId) || 0) + 1);
+      }
+      const scJobIds = Array.from(latestScMap.keys())
+        .map((cid) => parseInt(String(cid).replace('conv-sc-', ''), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (scJobIds.length > 0) {
+        const scJobs = await prisma.job.findMany({
+          where: { id: { in: scJobIds } },
+          select: {
+            id: true,
+            reference: true,
+            clientName: true,
+            clientEmail: true,
+            clientId: true,
+            surveyor: { select: { name: true } },
+          },
+        });
+        for (const j of scJobs) {
+          const cid = `conv-sc-${j.id}`;
+          const latest = latestScMap.get(cid);
+          const unread = scUnreadMap.get(cid) || 0;
+          const scCard = {
+            id: cid,
+            userId: j.clientId || null,
+            jobId: j.id,
+            name: `${j.clientName} ↔ ${j.surveyor?.name || 'Surveyor'}`,
+            email: j.clientEmail || '',
+            role: 'SURVEYOR_CLIENT',
+            roleTitle: `Client–Surveyor Direct • ${j.reference}`,
+            avatar: 'CS',
+            lastMessage: latest ? latest.content : '',
+            time: latest ? new Date(latest.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'Today',
+            lastMessageTime: latest ? latest.createdAt : new Date(),
+            online: true,
+            unread: unread > 0,
+            unreadCount: unread,
+          };
+          if (matchesSearch(scCard)) {
+            pageContacts.unshift(scCard);
+          }
+        }
+      }
+    }
     const totalFiltered = matchingMessaged.length + filteredNonMessagedCount;
     const resolvedTotalNonMessaged =
       totalNonMessagedCount !== null ? totalNonMessagedCount : filteredNonMessagedCount;
@@ -475,15 +635,50 @@ export const getCustomerMessages = async (req, res, next) => {
     let whereCondition;
 
     if (userRole === 'CUSTOMER' || userRole === 'SURVEYOR') {
-      // Customer and Surveyor are locked strictly to their own conversation thread with Admin!
-      // Absolute privacy - never accesses anyone else's messages
-      conversationId = `conv-user-${userId}`;
-      whereCondition = {
-        OR: [
-          { conversationId: `conv-user-${userId}` },
-          { conversationId: `conv-usr_${userId}` },
-        ],
-      };
+      const scMatch = String(targetConvId || '').match(/^conv-sc-(\d+)$/);
+      if (scMatch) {
+        const targetJobId = parseInt(scMatch[1], 10);
+        const userEmailLower = String(req.user.email || '').toLowerCase().trim();
+        const scJob = await prisma.job.findFirst({
+          where: {
+            id: targetJobId,
+            ...(userRole === 'CUSTOMER'
+              ? {
+                  OR: [
+                    { clientId: userId },
+                    ...(userEmailLower ? [{ clientEmail: userEmailLower }] : []),
+                  ],
+                }
+              : {
+                  OR: [
+                    { surveyorId: userId },
+                    ...(userEmailLower ? [{ surveyor: { email: userEmailLower } }] : []),
+                  ],
+                }),
+          },
+          select: { id: true },
+        });
+        if (!scJob) {
+          throw ApiError.forbidden('Access denied to this conversation');
+        }
+        conversationId = `conv-sc-${scJob.id}`;
+        whereCondition = { conversationId };
+      } else if (
+        targetConvId &&
+        targetConvId !== `conv-user-${userId}` &&
+        targetConvId !== `conv-usr_${userId}`
+      ) {
+        throw ApiError.forbidden('Access denied to another user conversation');
+      } else {
+        // Default: strictly their own 1-on-1 thread with Admin
+        conversationId = `conv-user-${userId}`;
+        whereCondition = {
+          OR: [
+            { conversationId: `conv-user-${userId}` },
+            { conversationId: `conv-usr_${userId}` },
+          ],
+        };
+      }
     } else if (userRole === 'ADMIN' || userRole === 'SUPER_ADMIN') {
       // Admin views whichever contact thread is selected
       conversationId = targetConvId;
@@ -524,6 +719,7 @@ export const getCustomerMessages = async (req, res, next) => {
             { conversationId },
             { conversationId: conversationId.replace('conv-user-', 'conv-usr_') },
           ],
+          ...(conversationId.startsWith('conv-sc-') ? { senderId: { not: userId } } : {}),
           readByCustomer: false,
         },
         data: { readByCustomer: true },
@@ -565,10 +761,48 @@ export const sendCustomerMessage = async (req, res, next) => {
     }
 
     let conversationId;
+    let scTargetJob = null;
 
     if (userRole === 'CUSTOMER' || userRole === 'SURVEYOR') {
-      // Customer and Surveyor always send to their own thread with Admin
-      conversationId = `conv-user-${userId}`;
+      const scMatch = String(reqConvId || '').match(/^conv-sc-(\d+)$/);
+      if (scMatch) {
+        const targetJobId = parseInt(scMatch[1], 10);
+        const userEmailLower = String(req.user.email || '').toLowerCase().trim();
+        scTargetJob = await prisma.job.findFirst({
+          where: {
+            id: targetJobId,
+            ...(userRole === 'CUSTOMER'
+              ? {
+                  OR: [
+                    { clientId: userId },
+                    ...(userEmailLower ? [{ clientEmail: userEmailLower }] : []),
+                  ],
+                }
+              : {
+                  OR: [
+                    { surveyorId: userId },
+                    ...(userEmailLower ? [{ surveyor: { email: userEmailLower } }] : []),
+                  ],
+                }),
+          },
+          select: {
+            id: true,
+            reference: true,
+            clientId: true,
+            clientName: true,
+            clientEmail: true,
+            surveyorId: true,
+            surveyor: { select: { id: true, name: true, email: true } },
+          },
+        });
+        if (!scTargetJob) {
+          throw ApiError.forbidden('Access denied to this conversation');
+        }
+        conversationId = `conv-sc-${scTargetJob.id}`;
+      } else {
+        // Customer and Surveyor send to their own thread with Admin
+        conversationId = `conv-user-${userId}`;
+      }
     } else if (userRole === 'ADMIN' || userRole === 'SUPER_ADMIN') {
       // Admin sends into the active contact's conversation thread
       conversationId = reqConvId;
@@ -584,11 +818,12 @@ export const sendCustomerMessage = async (req, res, next) => {
     const message = await prisma.message.create({
       data: {
         conversationId,
+        ...(scTargetJob ? { jobId: scTargetJob.id } : {}),
         senderId: userId,
         senderName: req.user.name,
         role: roleName,
         content: content.trim(),
-        readByCustomer: userRole === 'CUSTOMER' || userRole === 'SURVEYOR',
+        readByCustomer: scTargetJob ? false : userRole === 'CUSTOMER' || userRole === 'SURVEYOR',
         readByAdmin: userRole === 'ADMIN' || userRole === 'SUPER_ADMIN',
       },
     });
@@ -596,7 +831,49 @@ export const sendCustomerMessage = async (req, res, next) => {
     // ========================================================
     // POINT 9 NOTIFICATIONS DISPATCH ENGINE
     // ========================================================
-    if (userRole === 'CUSTOMER') {
+    if (scTargetJob && userRole === 'CUSTOMER' && scTargetJob.surveyorId) {
+      prisma.notification
+        .create({
+          data: {
+            userId: scTargetJob.surveyorId,
+            role: 'SURVEYOR',
+            title: `💬 Direct Message from ${req.user.name || 'Client'}`,
+            desc:
+              content.trim().length > 140
+                ? `${content.trim().slice(0, 140)}...`
+                : content.trim(),
+            type: 'message',
+            link: `/surveyor/messages?conversationId=${encodeURIComponent(conversationId)}`,
+          },
+        })
+        .catch((err) => console.error('[Notification Surveyor Direct] error:', err.message));
+    } else if (scTargetJob && userRole === 'SURVEYOR') {
+      let targetClientId = scTargetJob.clientId || null;
+      if (!targetClientId && scTargetJob.clientEmail) {
+        const foundClient = await prisma.user.findFirst({
+          where: { email: scTargetJob.clientEmail.toLowerCase().trim() },
+          select: { id: true },
+        }).catch(() => null);
+        if (foundClient) targetClientId = foundClient.id;
+      }
+      if (targetClientId) {
+        prisma.notification
+          .create({
+            data: {
+              userId: targetClientId,
+              role: 'CUSTOMER',
+              title: `💬 Message from Surveyor ${req.user.name || ''}`.trim(),
+              desc:
+                content.trim().length > 140
+                  ? `${content.trim().slice(0, 140)}...`
+                  : content.trim(),
+              type: 'message',
+              link: `/customer/messages?conversationId=${encodeURIComponent(conversationId)}`,
+            },
+          })
+          .catch((err) => console.error('[Notification Customer Direct] error:', err.message));
+      }
+    } else if (userRole === 'CUSTOMER') {
       // Central 5-event admin notification (1 email to operations_email + 1 in-app notification)
       notifyAdmins('CUSTOMER_MESSAGE', {
         customerName: req.user.name || 'Client',

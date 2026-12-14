@@ -13,6 +13,7 @@ import {
 import { getAnalyticsSummary } from '../services/analyticsService.js';
 import { scheduleReviewInvitation } from '../services/trustpilotService.js';
 import { logActivity } from '../services/activityService.js';
+import { formatLondonDate, getLondonTodayRange } from '../utils/londonTime.js';
 
 async function resolveReportPdfAttachment(job, docOverride = null) {
   try {
@@ -729,6 +730,74 @@ export const rejectQaReport = async (req, res, next) => {
     }
 
     return ApiResponse.success(res, { job }, 'Report returned to surveyor for revision');
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/admin/reports/due?filter=today|overdue|all
+ * Admin-only: list reports due & outstanding with UK-timezone dueToday / overdue / upcoming classification.
+ */
+export const getDueReports = async (req, res, next) => {
+  try {
+    const filter = String(req.query.filter || 'all').toLowerCase().trim();
+    const { todayStr } = getLondonTodayRange();
+
+    const jobs = await prisma.job.findMany({
+      where: {
+        cancelled: false,
+        isHistorical: false,
+        stage: { in: ['INSPECTED', 'DRAFTING', 'QA_REVIEW'] },
+        reportDueDate: { not: null },
+      },
+      include: {
+        surveyor: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: [{ reportDueDate: 'asc' }, { id: 'asc' }],
+    });
+
+    const mapped = jobs.map((j) => {
+      const reportDueDateYmd = formatLondonDate(j.reportDueDate);
+      const dueStatus =
+        reportDueDateYmd === todayStr
+          ? 'DUE_TODAY'
+          : reportDueDateYmd < todayStr
+          ? 'OVERDUE'
+          : 'UPCOMING';
+      return {
+        id: j.id,
+        reference: j.reference,
+        stage: j.stage,
+        serviceType: j.serviceType,
+        propertyAddress: j.propertyAddress,
+        postcode: j.postcode,
+        clientName: j.clientName,
+        inspectionDate: j.inspectionDate,
+        reportDueDate: j.reportDueDate,
+        reportDueDateYmd,
+        dueStatus,
+        surveyorId: j.surveyorId,
+        surveyorName: j.surveyor?.name || 'Unassigned',
+        surveyorEmail: j.surveyor?.email || null,
+      };
+    });
+
+    const counts = {
+      dueToday: mapped.filter((r) => r.dueStatus === 'DUE_TODAY').length,
+      overdue: mapped.filter((r) => r.dueStatus === 'OVERDUE').length,
+      upcoming: mapped.filter((r) => r.dueStatus === 'UPCOMING').length,
+      total: mapped.length,
+    };
+
+    const filtered =
+      filter === 'today'
+        ? mapped.filter((r) => r.dueStatus === 'DUE_TODAY')
+        : filter === 'overdue'
+        ? mapped.filter((r) => r.dueStatus === 'OVERDUE')
+        : mapped;
+
+    return ApiResponse.success(res, { reports: filtered, counts, todayStr });
   } catch (error) {
     next(error);
   }

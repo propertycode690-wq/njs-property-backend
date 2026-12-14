@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getReportsAndAnalytics,
   getReportsMetrics,
+  getDueReports,
   approveQaReport,
   releaseQaReport,
   rejectQaReport,
@@ -32,6 +33,7 @@ router.use(authorizeRoles('ADMIN'));
 // Menu 10: Reports & Analytics Endpoints
 router.get('/', getReportsAndAnalytics);
 router.get('/metrics', getReportsMetrics);
+router.get('/due', getDueReports);
 router.get('/crm-summary', getCrmSummary);
 router.get('/export', exportCrmReportCsv);
 router.get('/follow-ups', listFollowUps);

@@ -300,6 +300,7 @@ model Job {
   cancellationReason      String?          @db.Text
   cancelledById           Int?
   estimatedTurnaroundDays Int              @default(5)
+  reportDueDate           DateTime?
   reportPdfUrl            String?
   reportGeneratedAt       DateTime?
   qaApprovedBy            String?

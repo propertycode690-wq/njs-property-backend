@@ -11,6 +11,7 @@ import {
   rescheduleSurveyJob,
   triggerBookingReminders,
   confirmInspectionWentAhead,
+  updateReportDueDate,
 } from '../controllers/surveyJobsController.js';
 import {
   getJobFile,
@@ -47,6 +48,7 @@ router.get('/:id', getSurveyJobById);
 router.post('/', authorizeRoles('ADMIN', 'CUSTOMER'), createSurveyJob);
 router.delete('/:id', authorizeOwner, deleteSurveyJob);
 router.patch('/:id/stage', updateJobStage);
+router.patch('/:id/report-due-date', authorizeRoles('ADMIN'), updateReportDueDate);
 router.patch('/:id/assign-surveyor', authorizeRoles('ADMIN'), assignSurveyor);
 router.post('/:id/allocate', authorizeRoles('ADMIN'), allocateSurveyorToJob);
 router.patch('/:id/reschedule', rescheduleSurveyJob);

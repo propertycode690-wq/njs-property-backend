@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import { prisma } from './config/db.js';
 import { logger } from './utils/logger.js';
 import { startBookingReminderScheduler } from './services/bookingReminderJob.js';
+import { startReportDueReminderScheduler } from './services/reportDueReminderJob.js';
 import { startPropertyPulseScheduler } from './services/propertyPulseService.js';
 import { runReviewInvitationScan } from './services/trustpilotService.js';
 import { createOverdueQuoteFollowUps, sendDailyFollowUpDigest } from './services/followUpService.js';
@@ -75,6 +76,7 @@ async function bootstrap() {
     });
 
     const reminderTimer = startBookingReminderScheduler();
+    const reportDueTimer = startReportDueReminderScheduler();
     startPropertyPulseScheduler();
 
     const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
@@ -106,6 +108,7 @@ async function bootstrap() {
     const shutdown = async (signal) => {
       logger.info(`${signal} signal received. Closing HTTP server and database pool...`);
       if (reminderTimer) clearInterval(reminderTimer);
+      if (reportDueTimer) clearInterval(reportDueTimer);
       if (trustpilotTimer) clearInterval(trustpilotTimer);
       if (followUpTimer) clearInterval(followUpTimer);
       server.close(async () => {

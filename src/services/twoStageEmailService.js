@@ -612,8 +612,8 @@ async function dispatchCustomerStageEmail({
         templateKey === 'STAGE_3_QUOTE_REMINDER'
           ? 'NJS PROPERTY GROUP — QUOTATION REMINDER'
           : templateKey === 'STAGE_2_QUOTE_ISSUED'
-          ? 'NJS PROPERTY GROUP — OFFICIAL QUOTATION'
-          : 'NJS PROPERTY GROUP';
+            ? 'NJS PROPERTY GROUP — OFFICIAL QUOTATION'
+            : 'NJS PROPERTY GROUP';
       wrappedHtml = await wrapCustomerEmailHtml(bodyHtml, useClientWelcomeChrome, stageHeaderTitle);
 
       const from = process.env.EMAIL_FROM || 'NJS Property Group <info@njspropertygroup.com>';
@@ -717,7 +717,7 @@ async function dispatchCustomerStageEmail({
               sentAt: new Date(),
             },
           })
-          .catch(() => {});
+          .catch(() => { });
       }
       await handleUnconfiguredOrFailedEmail({
         to,
@@ -725,7 +725,7 @@ async function dispatchCustomerStageEmail({
         html: wrappedHtml || '',
         jobId,
         error: preErrMsg,
-      }).catch(() => {});
+      }).catch(() => { });
       return {
         sent: false,
         preDispatchFailed: true,
@@ -781,24 +781,23 @@ export async function renderWelcomeEmailForService({
     attachments !== null
       ? attachments
       : spec.attachmentSlug
-      ? await loadServiceAttachmentsAsync(spec.attachmentSlug)
-      : [];
+        ? await loadServiceAttachmentsAsync(spec.attachmentSlug)
+        : [];
 
   const missingAttachment = Boolean(spec.requiresAttachment && loadedAttachments.length === 0);
   const sampleReportSentence =
     spec.requiresAttachment && loadedAttachments.length > 0 ? spec.sampleSentence : '';
 
-  const isLevel3Welcome = spec.stageKey === 'STAGE_1_WELCOME_LEVEL_3';
   const activationBlock = renderActivationBlockHtml({
     isActive,
     activationUrl,
     portalDescriptionHtml: spec.portalDescriptionHtml,
-    hideButton: isLevel3Welcome,
+    hideButton: true,
   });
   const loginToBookButton = renderLoginToBookButtonHtml(loginUrl, {
     isActive,
     activationUrl,
-    showActivateBelow: isLevel3Welcome,
+    showActivateBelow: false,
   });
 
   const vars = {
@@ -898,7 +897,7 @@ export async function sendStage1WelcomeEmail({ lead, force = false, manualServic
               link: lead.reference ? `/admin/leads?highlight=${encodeURIComponent(lead.reference)}` : '/admin/leads',
             },
           })
-          .catch(() => {});
+          .catch(() => { });
       }
 
       return {
@@ -963,7 +962,7 @@ export async function sendStage1WelcomeEmail({ lead, force = false, manualServic
             link: '/admin/settings',
           },
         })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     const dispatchResult = await dispatchCustomerStageEmail({
@@ -1006,7 +1005,7 @@ export async function sendStage1WelcomeEmail({ lead, force = false, manualServic
         subject: fallbackSubject,
         html: '',
         error: preErrMsg,
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     return {
@@ -1048,20 +1047,20 @@ export async function renderStage2QuoteEmail({
     totalAmount !== null && totalAmount !== undefined
       ? Number(totalAmount)
       : quote?.totalAmount !== null && quote?.totalAmount !== undefined
-      ? Number(quote.totalAmount)
-      : 0;
+        ? Number(quote.totalAmount)
+        : 0;
   const resolvedBase =
     baseFee !== null && baseFee !== undefined
       ? Number(baseFee)
       : quote?.baseFee !== null && quote?.baseFee !== undefined
-      ? Number(quote.baseFee)
-      : null;
+        ? Number(quote.baseFee)
+        : null;
   const resolvedVat =
     vatAmount !== null && vatAmount !== undefined
       ? Number(vatAmount)
       : quote?.vatAmount !== null && quote?.vatAmount !== undefined
-      ? Number(quote.vatAmount)
-      : null;
+        ? Number(quote.vatAmount)
+        : null;
   const resolvedDiscount = Number(discount || 0);
   const feeStr = `£${resolvedTotal.toFixed(2)}`;
   const vatLabel = company.vatStatus === 'REGISTERED' ? 'inc. 20% UK VAT' : 'VAT not applicable';

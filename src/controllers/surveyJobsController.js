@@ -6,6 +6,8 @@ import { dispatchAutomatedEventEmail } from '../services/emailAutomationService.
 import { logActivity } from '../services/activityService.js';
 import { clearHistoryCache } from '../services/dashboardHistoryService.js';
 import { runBookingReminderScan } from '../services/bookingReminderJob.js';
+import { runReportDueReminderScan } from '../services/reportDueReminderJob.js';
+import { londonLocalToUtc, formatLondonDate } from '../utils/londonTime.js';
 import { getEligibleSurveyors } from '../services/availabilityService.js';
 import { generateJobReference } from '../utils/references.js';
 import { toCustomerJobDTO, toSurveyorJobDTO } from '../utils/dto.js';
@@ -1170,6 +1172,74 @@ export const confirmInspectionWentAhead = async (req, res, next) => {
       emailSent
         ? 'Inspection confirmed and client notified via email & portal notification.'
         : 'Inspection confirmed and client notification logged.'
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/v1/survey-jobs/:id/report-due-date
+ * Admin-only: set or clear the Surveyor's reportDueDate (stored at 12:00 Europe/London to prevent off-by-one shifts).
+ */
+export const updateReportDueDate = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const rawDate = req.body?.reportDueDate;
+    const numericId = Number(id);
+
+    const job = await prisma.job.findFirst({
+      where: Number.isInteger(numericId) && numericId > 0 ? { id: numericId } : { reference: String(id) },
+      include: {
+        surveyor: { select: { id: true, name: true, email: true } },
+      },
+    });
+    if (!job) throw ApiError.notFound('Survey job not found');
+
+    let nextDueDate = null;
+    let nextDueYmd = null;
+    if (rawDate !== null && rawDate !== undefined && String(rawDate).trim() !== '') {
+      const dateStr = String(rawDate).trim().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        throw ApiError.badRequest('Invalid reportDueDate format. Expected YYYY-MM-DD.');
+      }
+      nextDueDate = londonLocalToUtc(dateStr, '12:00');
+      if (Number.isNaN(nextDueDate.getTime())) {
+        throw ApiError.badRequest('Invalid reportDueDate calendar date.');
+      }
+      nextDueYmd = formatLondonDate(nextDueDate);
+    }
+
+    const updatedJob = await prisma.job.update({
+      where: { id: job.id },
+      data: { reportDueDate: nextDueDate },
+      include: {
+        surveyor: { select: { id: true, name: true, email: true } },
+      },
+    });
+    clearHistoryCache();
+
+    await logActivity({
+      jobId: job.id,
+      actorType: 'ADMIN',
+      actorId: req.user?.id || null,
+      type: 'REPORT_DUE_DATE_SET',
+      title: nextDueYmd ? 'Report Due Date Set' : 'Report Due Date Cleared',
+      summary: nextDueYmd
+        ? `Report due date set to ${nextDueYmd} (UK) for ${job.surveyor?.name || 'Surveyor'} by ${req.user?.name || 'Admin'}.`
+        : `Report due date cleared by ${req.user?.name || 'Admin'}.`,
+      metadata: { reportDueDateYmd: nextDueYmd },
+    }).catch(() => {});
+
+    // If set to today's UK date, trigger due-day reminders immediately without waiting for the hourly scan
+    if (nextDueYmd && nextDueYmd === formatLondonDate(new Date())) {
+      runReportDueReminderScan().catch(() => {});
+    }
+
+    return ApiResponse.success(
+      res,
+      { job: { ...updatedJob, reportDueDateYmd: nextDueYmd }, reportDueDateYmd: nextDueYmd },
+      nextDueYmd ? `Report due date set to ${nextDueYmd}.` : 'Report due date cleared.'
     );
   } catch (error) {
     next(error);

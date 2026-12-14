@@ -3,6 +3,7 @@ import { prisma } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
 import { isValidTransition, ALLOWED_TRANSITIONS } from '../../utils/jobStages.js';
+import { sendReportReadyEmail } from '../../services/emailService.js';
 import {
   buildDocumentDownloadUrl,
   toRelativeStoragePath,
@@ -237,6 +238,181 @@ export const submitDraftReport = async (req, res, next) => {
       res,
       { job: updated, reportVersion: createdVersion, fileUrl: reportPdfUrl },
       'RICS Report draft uploaded successfully and submitted for Admin QA Review.'
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const releaseReportToClient = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    let reportPdfUrl = req.body?.reportPdfUrl;
+    const jobId = parseInt(id, 10);
+    const surveyorId = req.user.id;
+    const surveyorEmail = (req.user?.email || '').toLowerCase().trim();
+
+    let uploadedDoc = null;
+    if (req.file) {
+      const maxBytes = 50 * 1024 * 1024;
+      if (req.file.size > maxBytes) {
+        if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+        throw ApiError.badRequest('Report PDF file size must not exceed 50MB');
+      }
+      const verifiedMime = validateUploadedMagicBytes(req.file.path, ['application/pdf']);
+      uploadedDoc = {
+        storagePath: toRelativeStoragePath(req.file.path),
+        originalName: req.file.originalname,
+        mime: verifiedMime,
+        size: req.file.size,
+      };
+    }
+
+    if (!uploadedDoc && !reportPdfUrl && !req.body?.documentId) {
+      throw ApiError.badRequest('Report PDF document or uploaded file is required');
+    }
+
+    const idFilters = [];
+    if (!isNaN(jobId)) idFilters.push({ id: jobId });
+    idFilters.push({ reference: String(id) });
+
+    const job = await prisma.job.findFirst({
+      where: {
+        OR: idFilters,
+        AND: [
+          {
+            OR: [
+              { surveyorId },
+              ...(surveyorEmail ? [{ surveyor: { email: surveyorEmail } }] : []),
+            ],
+          },
+        ],
+      },
+    });
+
+    if (!job) {
+      throw ApiError.notFound('Job record not found or not assigned to you');
+    }
+
+    let targetDocumentId = null;
+
+    if (uploadedDoc) {
+      const existingCount = await prisma.document.count({
+        where: { jobId: job.id, type: 'REPORT_FINAL' },
+      });
+      const createdDoc = await prisma.document.create({
+        data: {
+          jobId: job.id,
+          type: 'REPORT_FINAL',
+          storagePath: uploadedDoc.storagePath,
+          originalName: uploadedDoc.originalName,
+          mime: uploadedDoc.mime,
+          size: uploadedDoc.size,
+          uploadedById: surveyorId,
+          visibleToCustomer: true,
+          version: existingCount + 1,
+        },
+      });
+      targetDocumentId = createdDoc.id;
+      reportPdfUrl = buildDocumentDownloadUrl(createdDoc.id);
+    } else if (req.body?.documentId) {
+      const parsedDocId = parseInt(req.body.documentId, 10);
+      if (!Number.isNaN(parsedDocId)) {
+        const existingDoc = await prisma.document.findFirst({
+          where: { id: parsedDocId, jobId: job.id },
+        });
+        if (!existingDoc) {
+          throw ApiError.notFound('Uploaded report document not found for this job');
+        }
+        await prisma.document.update({
+          where: { id: existingDoc.id },
+          data: { visibleToCustomer: true, type: 'REPORT_FINAL' },
+        });
+        targetDocumentId = existingDoc.id;
+        reportPdfUrl = buildDocumentDownloadUrl(existingDoc.id);
+      }
+    } else if (reportPdfUrl) {
+      const docMatch = String(reportPdfUrl).match(/\/documents\/(\d+)\/download/);
+      if (docMatch?.[1]) {
+        targetDocumentId = parseInt(docMatch[1], 10);
+        await prisma.document.updateMany({
+          where: { id: targetDocumentId, jobId: job.id },
+          data: { visibleToCustomer: true, type: 'REPORT_FINAL' },
+        });
+      }
+    }
+
+    const updated = await prisma.job.update({
+      where: { id: job.id },
+      data: {
+        reportPdfUrl,
+        reportGeneratedAt: new Date(),
+        qaApprovedBy: req.user.name || 'Assigned Surveyor',
+        qaApprovedAt: new Date(),
+        stage: 'COMPLETE',
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        jobId: job.id,
+        userId: surveyorId,
+        action: `STAGE_CHANGED_${job.stage}_TO_COMPLETE`,
+        details: `Report uploaded directly to client by surveyor ${req.user.name}. Job marked COMPLETE.`,
+      },
+    });
+
+    try {
+      let targetCustomerId = job.clientId || null;
+      if (job.clientEmail && job.clientEmail.includes('@')) {
+        const clientUser = await prisma.user.findFirst({
+          where: { email: job.clientEmail.toLowerCase().trim() },
+          select: { id: true },
+        });
+        if (clientUser) targetCustomerId = clientUser.id;
+
+        await sendReportReadyEmail({
+          to: job.clientEmail,
+          clientName: job.clientName || 'Valued Client',
+          jobRef: job.reference,
+          propertyAddress: job.propertyAddress,
+          surveyType: job.serviceType,
+          reportPdfUrl,
+          jobId: job.id,
+          leadId: job.leadId || null,
+        }).catch((err) => console.warn('[releaseReportToClient] email warning:', err?.message));
+      }
+
+      if (targetCustomerId) {
+        await prisma.notification.create({
+          data: {
+            userId: targetCustomerId,
+            role: 'CUSTOMER',
+            title: 'Your Survey Report is Ready',
+            desc: `Surveyor ${req.user.name} has uploaded your completed report for ${job.propertyAddress}.`,
+            type: 'report',
+            link: '/customer/my-reports',
+          },
+        });
+      }
+
+      await prisma.notification.create({
+        data: {
+          role: 'ADMIN',
+          title: `Report Released to Client — ${job.reference}`,
+          desc: `Surveyor ${req.user.name} uploaded final report directly to client for ${job.propertyAddress}. Job marked COMPLETE.`,
+          type: 'report',
+          link: `/admin/jobs/${job.id}`,
+        },
+      });
+    } catch (notifErr) {
+      console.warn('[releaseReportToClient] notification warning:', notifErr.message);
+    }
+
+    return ApiResponse.success(
+      res,
+      { job: updated, fileUrl: reportPdfUrl },
+      'Report uploaded to client and job marked Completed.'
     );
   } catch (error) {
     next(error);
