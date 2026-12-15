@@ -4,7 +4,7 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { getCompanyConfig } from '../config/companyConfig.js';
 import { logActivity } from '../services/activityService.js';
 import { issueQuote } from '../services/quoteService.js';
-import { renderStage2QuoteEmail, sendStage2QuoteEmail } from '../services/twoStageEmailService.js';
+import { renderStage2QuoteEmail, sendStage2QuoteIssuedEmail } from '../services/twoStageEmailService.js';
 import {
   sendQuoteAcceptedEmail,
   sendInvoiceReceiptEmail,
@@ -492,7 +492,7 @@ export const resendQuoteProposal = async (req, res, next) => {
       throw ApiError.badRequest('No valid client email address found for this quotation.');
     }
 
-    const emailRes = await sendStage2QuoteEmail({
+    const emailRes = await sendStage2QuoteIssuedEmail({
       to,
       quote,
       clientName: quote.lead?.clientName || quote.job?.clientName || 'Client',
