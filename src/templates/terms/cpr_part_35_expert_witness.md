@@ -6,7 +6,7 @@ Terms of appointment for property and surveying expert evidence in civil proceed
 
 NJS Property Group Ltd
 
-Company number 14367377 | The Belmont, Belmont Road, Uxbridge, UB8 1HETelephone 07444918809 | info@njspropertygroup.comwww.njspropertygroup.com | VAT status N/A in existing terms, to be verified
+Company number 14367377 | The Belmont, Belmont Road, Uxbridge, UB8 1HETelephone 0333 305 2777 | info@njspropertygroup.comwww.njspropertygroup.com | VAT status N/A in existing terms, to be verified
 
 Appointment particulars
 
@@ -210,7 +210,7 @@ On termination or postponement, fees cover work properly performed and reasonabl
 
 Complaints and liability
 
-Raise administrative or service concerns promptly with Natasha J Shergill, NJS Property Group, The Belmont, Belmont Road, Uxbridge, UB8 1HE; 07387607729; info@njspropertygroup.com. Questions about the expert’s evidence, conduct in proceedings or professional opinion must be raised through the instructing representative and appropriate court process. An internal review cannot direct or overturn independent evidence. Regulatory concerns may also be reported to RICS where applicable.
+Raise administrative or service concerns promptly with Natasha J Shergill, NJS Property Group, The Belmont, Belmont Road, Uxbridge, UB8 1HE; 0333 305 2777; info@njspropertygroup.com. Questions about the expert’s evidence, conduct in proceedings or professional opinion must be raised through the instructing representative and appropriate court process. An internal review cannot direct or overturn independent evidence. Regulatory concerns may also be reported to RICS where applicable.
 
 Where the fifth edition RICS expert witness standard applies from 30 November 2026, the firm’s ordinary complaints handling procedure does not apply to the engagement as expert witness. NJS will confirm the applicable route in writing before acceptance. Do not promise CEDR adjudication for expert evidence. Any separate eligible administrative service or contractual fee dispute must use the legally and professionally appropriate route, with scheme eligibility checked. Court and statutory rights remain unaffected.
 

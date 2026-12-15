@@ -12,6 +12,8 @@ import {
   resolveWelcomeServiceSlug,
   getWelcomeServiceMapping,
   renderWelcomeEmailForService,
+  renderStage2QuoteEmail,
+  wrapCustomerEmailHtml,
   loadServiceAttachmentsAsync,
 } from '../services/twoStageEmailService.js';
 import { ensureCustomerUser } from '../services/customerUserService.js';
@@ -120,6 +122,47 @@ export const resendEmailLog = async (req, res, next) => {
       effectiveTemplateKey = rendered.spec.stageKey;
       if (lead.source === 'Local Surveyors Direct' && !lead.propertyAddress) {
         replyTo = 'info@njspropertygroup.com';
+      }
+    } else if (tplUpper === 'STAGE_2_QUOTE_ISSUED') {
+      let quote = null;
+      const quoteIdMatch = String(existing.dedupeKey || '').match(/quote:(\d+)/i);
+      if (quoteIdMatch) {
+        quote = await prisma.quote.findUnique({
+          where: { id: parseInt(quoteIdMatch[1], 10) },
+          include: { job: true, lead: true },
+        }).catch(() => null);
+      }
+      if (!quote && (existing.jobId || existing.leadId)) {
+        quote = await prisma.quote.findFirst({
+          where: {
+            deletedAt: null,
+            ...(existing.jobId ? { jobId: existing.jobId } : { leadId: existing.leadId }),
+          },
+          orderBy: { createdAt: 'desc' },
+          include: { job: true, lead: true },
+        }).catch(() => null);
+      }
+
+      if (quote) {
+        const rendered = await renderStage2QuoteEmail({
+          quote,
+          clientName: quote.lead?.clientName || quote.job?.clientName || 'Client',
+          propertyAddress: quote.job?.propertyAddress || quote.lead?.propertyAddress || '',
+          postcode: quote.job?.postcode || quote.lead?.postcode || '',
+          serviceType: quote.job?.serviceType || quote.lead?.serviceType || 'RICS Home Survey',
+          discount: Number(quote.discount || 0),
+          isLsdSource: quote.lead?.source === 'Local Surveyors Direct',
+        });
+        subject = rendered.subject;
+        html = await wrapCustomerEmailHtml(rendered.bodyHtml, false, 'NJS PROPERTY GROUP — OFFICIAL QUOTATION');
+        attachments = rendered.attachments || [];
+      } else {
+        if (!html) {
+          throw ApiError.badRequest('No stored HTML body available to resend');
+        }
+        if (containsMaskedToken(html)) {
+          throw ApiError.badRequest('Stored HTML body contains masked security tokens and cannot be resent directly.');
+        }
       }
     } else {
       if (!html && EMAIL_EVENTS[existing.templateKey]) {

@@ -27,7 +27,19 @@ export const getSurveyorJobs = async (req, res, next) => {
       where,
       select: {
         ...SURVEYOR_JOB_SELECT,
+        surveyor: { select: { id: true, name: true } },
         company: { select: { name: true, branchName: true, keyCollectionProtocol: true } },
+        quotes: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { baseFee: true, totalAmount: true },
+        },
+        jobNotes: {
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+          include: { author: { select: { name: true } } },
+        },
         auditTimeline: {
           where: {
             OR: [
@@ -101,8 +113,20 @@ export const getSurveyorJobById = async (req, res, next) => {
       },
       select: {
         ...SURVEYOR_JOB_SELECT,
+        surveyor: { select: { id: true, name: true } },
         company: { select: { name: true, branchName: true, keyCollectionProtocol: true } },
         client: { select: { name: true, phone: true } },
+        quotes: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { baseFee: true, totalAmount: true },
+        },
+        jobNotes: {
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+          include: { author: { select: { name: true } } },
+        },
       },
     });
 

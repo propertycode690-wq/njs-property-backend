@@ -55,7 +55,7 @@ export const EMAIL_EVENTS = {
     recipientRole: 'CUSTOMER',
     subject: (ctx) => `Terms of Engagement Ready to Sign (${ctx.reference}) — NJS Property Group`,
     body: (ctx) =>
-      `<p>Dear ${escapeHtml(ctx.clientName)},</p><p>Your RICS Terms of Engagement for <strong>${escapeHtml(ctx.propertyAddress)}</strong> are ready for electronic signature.</p>`,
+      `<p>Dear ${escapeHtml(ctx.clientName)},</p><p>Your Terms of Engagement for <strong>${escapeHtml(ctx.propertyAddress)}</strong> are ready for electronic signature.</p>`,
   },
   TERMS_SIGNED: {
     key: 'TERMS_SIGNED',

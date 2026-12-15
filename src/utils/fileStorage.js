@@ -59,7 +59,12 @@ export const SURVEYOR_DOWNLOAD_TYPES = [
 ];
 
 export const ALLOWED_MIMES_BY_DOC_TYPE = {
-  REPORT_DRAFT: ['application/pdf'],
+  REPORT_DRAFT: [
+    'application/pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/zip',
+    'application/x-zip-compressed',
+  ],
   REPORT_FINAL: ['application/pdf'],
   INVOICE: ['application/pdf'],
   RECEIPT: ['application/pdf'],

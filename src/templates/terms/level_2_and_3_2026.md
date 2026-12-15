@@ -50,11 +50,11 @@ NJS Property Group Ltd
 
 Address
 
-203 West Street, Fareham, PO16 0EN
+The Belmont, Belmont Rd, Uxbridge UB8 1HE
 
 Telephone
 
-07444918809
+0333 305 2777
 
 Email
 
@@ -344,7 +344,7 @@ This notice can be sent to
 
  NJS PROPERTY GROUP LTD
 
-203 West Street, Fareham, PO16 0EN
+The Belmont, Belmont Rd, Uxbridge UB8 1HE
 
 Email: info@njspropertygroup.com
 
@@ -402,11 +402,11 @@ Natasha J Shergill
 
 NJS PROPERTY GROUP
 
-203 WEST STREET, FAREHAM, PO16 0EN 
+The Belmont, Belmont Rd, Uxbridge UB8 1HE 
 
 Tel: 
 
-07387607729
+0333 305 2777
 
 Email: info@njspropertygroup.com Website: www.njspropertygroup.com
 

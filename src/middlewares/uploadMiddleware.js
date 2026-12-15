@@ -50,14 +50,20 @@ const imageFileFilter = (req, file, cb) => {
   }
 };
 
-// 1. Survey Report Upload (Max 50MB, PDF)
+// 1. Survey Report Upload (Max 50MB, PDF / DOCX / ZIP)
 export const uploadReport = multer({
   storage: createStorage('reports'),
   fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'application/pdf') {
+    const allowedReportMimes = [
+      'application/pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/zip',
+      'application/x-zip-compressed',
+    ];
+    if (allowedReportMimes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(ApiError.badRequest(`Invalid report format: ${file.mimetype}. Only PDF is allowed.`));
+      cb(ApiError.badRequest(`Invalid report format: ${file.mimetype}. Only PDF, DOCX, or ZIP is allowed.`));
     }
   },
   limits: { fileSize: 50 * 1024 * 1024 },

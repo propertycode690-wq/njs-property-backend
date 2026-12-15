@@ -50,7 +50,7 @@ The Belmont, Belmont Road, Uxbridge, UB8 1HE
 
 Telephone
 
-07444918809
+0333 305 2777
 
 Email
 
@@ -234,7 +234,7 @@ Definitions
 
 
 
-Supplier: NJS Property Group Ltd of 203 West Street, Fareham, PO16 0EN.
+Supplier: NJS Property Group Ltd of The Belmont, Belmont Rd, Uxbridge UB8 1HE.
 
   
 

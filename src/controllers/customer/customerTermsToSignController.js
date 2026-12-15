@@ -155,6 +155,10 @@ export const executeDigitalSignature = async (req, res, next) => {
       customerPhone,
       correspondenceAddress,
       secondCustomerName,
+      clientConcerns,
+      purchasePrice,
+      propertyLink,
+      vendorAgentDetails,
       agreedToTerms,
       confirmations,
       earlyStartRequested,
@@ -202,22 +206,55 @@ export const executeDigitalSignature = async (req, res, next) => {
       throw ApiError.forbidden('You do not have permission to sign this agreement.');
     }
 
+    const resolvedConcerns = String(
+      clientConcerns ??
+        customerOrderFields?.clientConcerns ??
+        customerOrderFields?.specificConcerns ??
+        ''
+    ).trim();
+
+    const resolvedPurchasePrice = String(
+      purchasePrice ?? customerOrderFields?.purchasePrice ?? ''
+    ).trim();
+    const resolvedPropertyLink = String(
+      propertyLink ?? customerOrderFields?.propertyLink ?? ''
+    ).trim();
+    const resolvedVendorAgent = String(
+      vendorAgentDetails ?? customerOrderFields?.vendorAgentDetails ?? ''
+    ).trim();
+
     const customerSupplied = {
       ...(customerPhone ? { customerPhone: String(customerPhone).trim() } : {}),
       ...(correspondenceAddress ? { correspondenceAddress: String(correspondenceAddress).trim() } : {}),
       ...(secondCustomerName ? { secondCustomerName: String(secondCustomerName).trim() } : {}),
+      ...(resolvedConcerns ? { clientConcerns: resolvedConcerns } : {}),
+      ...(resolvedPurchasePrice ? { purchasePrice: resolvedPurchasePrice } : {}),
+      ...(resolvedPropertyLink ? { propertyLink: resolvedPropertyLink } : {}),
+      ...(resolvedVendorAgent ? { vendorAgentDetails: resolvedVendorAgent } : {}),
     };
 
     const signedAt = new Date();
     const signerIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '86.142.19.42';
     const signerUserAgent = req.headers['user-agent'] || 'Chrome Browser (Client Portal)';
     let finalContent = stripInternalReviewContent(String(term?.content || ''));
-    if (customerSupplied.customerPhone || customerSupplied.correspondenceAddress || customerSupplied.secondCustomerName) {
+    if (
+      customerSupplied.customerPhone ||
+      customerSupplied.correspondenceAddress ||
+      customerSupplied.secondCustomerName ||
+      customerSupplied.clientConcerns ||
+      customerSupplied.purchasePrice ||
+      customerSupplied.propertyLink ||
+      customerSupplied.vendorAgentDetails
+    ) {
       const suppliedLines = [
         '\n--- CUSTOMER-SUPPLIED DETAILS AT SIGNING ---',
         ...(customerSupplied.customerPhone ? [`Customer Phone: ${customerSupplied.customerPhone}`] : []),
         ...(customerSupplied.correspondenceAddress ? [`Correspondence Address: ${customerSupplied.correspondenceAddress}`] : []),
         ...(customerSupplied.secondCustomerName ? [`Additional Client: ${customerSupplied.secondCustomerName}`] : []),
+        ...(customerSupplied.purchasePrice ? [`Purchase Price: ${customerSupplied.purchasePrice}`] : []),
+        ...(customerSupplied.propertyLink ? [`Property Details / Listing Link: ${customerSupplied.propertyLink}`] : []),
+        ...(customerSupplied.vendorAgentDetails ? [`Vendor / Estate Agent Details: ${customerSupplied.vendorAgentDetails}`] : []),
+        ...(customerSupplied.clientConcerns ? [`Client Concerns / Specific Areas of Concern: ${customerSupplied.clientConcerns}`] : []),
       ].join('\n');
       finalContent = `${finalContent}${suppliedLines}`;
     }
@@ -230,11 +267,26 @@ export const executeDigitalSignature = async (req, res, next) => {
     if (term) {
       const earlyStartBool = Boolean(earlyStartRequested);
       updatedTerm = await prisma.$transaction(async (tx) => {
-        if (customerSupplied.customerPhone && term.jobId) {
-          await tx.job.update({
-            where: { id: term.jobId },
-            data: { clientPhone: customerSupplied.customerPhone },
-          });
+        if (term.jobId && (customerSupplied.customerPhone || customerSupplied.clientConcerns)) {
+          const jobPatch = {};
+          if (customerSupplied.customerPhone) {
+            jobPatch.clientPhone = customerSupplied.customerPhone;
+          }
+          if (customerSupplied.clientConcerns) {
+            const existingNotes = String(term.job?.specialInstructions || '').trim();
+            const concernBlock = `Client Concerns: ${customerSupplied.clientConcerns}`;
+            if (!existingNotes) {
+              jobPatch.specialInstructions = concernBlock;
+            } else if (!existingNotes.includes(customerSupplied.clientConcerns)) {
+              jobPatch.specialInstructions = `${existingNotes}\n\n${concernBlock}`;
+            }
+          }
+          if (Object.keys(jobPatch).length > 0) {
+            await tx.job.update({
+              where: { id: term.jobId },
+              data: jobPatch,
+            });
+          }
         }
         const savedTerm = await tx.term.update({
           where: { id: term.id },

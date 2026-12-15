@@ -51,8 +51,8 @@ router.patch('/:id/stage', updateJobStage);
 router.patch('/:id/report-due-date', authorizeRoles('ADMIN'), updateReportDueDate);
 router.patch('/:id/assign-surveyor', authorizeRoles('ADMIN'), assignSurveyor);
 router.post('/:id/allocate', authorizeRoles('ADMIN'), allocateSurveyorToJob);
-router.patch('/:id/reschedule', rescheduleSurveyJob);
-router.post('/:id/reschedule', rescheduleSurveyJob);
+router.patch('/:id/reschedule', authorizeRoles('ADMIN'), rescheduleSurveyJob);
+router.post('/:id/reschedule', authorizeRoles('ADMIN'), rescheduleSurveyJob);
 router.post('/:id/confirm-inspection-went-ahead', authorizeRoles('ADMIN', 'SURVEYOR'), confirmInspectionWentAhead);
 
 export default router;

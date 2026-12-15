@@ -4,7 +4,7 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { getCompanyConfig } from '../config/companyConfig.js';
 import { logActivity } from '../services/activityService.js';
 import { issueQuote } from '../services/quoteService.js';
-import { renderStage2QuoteEmail } from '../services/twoStageEmailService.js';
+import { renderStage2QuoteEmail, sendStage2QuoteEmail } from '../services/twoStageEmailService.js';
 import {
   sendQuoteAcceptedEmail,
   sendInvoiceReceiptEmail,
@@ -462,6 +462,66 @@ export const updateQuoteStatus = async (req, res, next) => {
     }
 
     return ApiResponse.success(res, { quote: updated, emailSent, emailError }, 'Quotation status updated');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resendQuoteProposal = async (req, res, next) => {
+  try {
+    const rawId = String(req.params.id || '').trim();
+    let quote = null;
+    if (/^\d+$/.test(rawId)) {
+      quote = await prisma.quote.findUnique({
+        where: { id: parseInt(rawId, 10) },
+        include: { job: true, lead: { include: { sourceData: true } } },
+      });
+    }
+    if (!quote && rawId) {
+      quote = await prisma.quote.findFirst({
+        where: { reference: rawId },
+        include: { job: true, lead: { include: { sourceData: true } } },
+      });
+    }
+    if (!quote || quote.deletedAt) {
+      throw ApiError.notFound(`Quotation not found with identifier: ${rawId}`);
+    }
+
+    const to = quote.lead?.clientEmail || quote.job?.clientEmail;
+    if (!to || !to.includes('@')) {
+      throw ApiError.badRequest('No valid client email address found for this quotation.');
+    }
+
+    const emailRes = await sendStage2QuoteEmail({
+      to,
+      quote,
+      clientName: quote.lead?.clientName || quote.job?.clientName || 'Client',
+      propertyAddress: quote.job?.propertyAddress || quote.lead?.propertyAddress || '',
+      postcode: quote.job?.postcode || quote.lead?.postcode || '',
+      serviceType: quote.job?.serviceType || quote.lead?.serviceType || 'RICS Home Survey',
+      discount: Number(quote.discount || 0),
+      isExplicitResend: true,
+      isLsdSource: quote.lead?.source === 'Local Surveyors Direct',
+      lsdEstimate: quote.lead?.sourceData?.lsdEstimate ?? quote.lead?.sourceData?.lsdEstimate2 ?? null,
+    });
+
+    const sent = Boolean(emailRes?.sent);
+    await prisma.quote.update({
+      where: { id: quote.id },
+      data: {
+        status: quote.status === 'DRAFT' ? 'SENT' : quote.status,
+        sentAt: new Date(),
+        sentById: req.user?.id || quote.sentById || null,
+      },
+    });
+
+    return ApiResponse.success(
+      res,
+      { quoteId: quote.id, reference: quote.reference, emailSent: sent, recipientEmail: to, emailError: emailRes?.error || null },
+      sent
+        ? `Quotation ${quote.reference} resent via HTML email to ${to}`
+        : `Quotation resend attempted (${emailRes?.error || 'Email delivery failed'})`
+    );
   } catch (error) {
     next(error);
   }

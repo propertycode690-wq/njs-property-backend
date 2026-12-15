@@ -167,6 +167,13 @@ export const isStage1WelcomeTemplateKey = (templateKey = '') => {
   return STAGE_1_WELCOME_TEMPLATE_KEYS.has(normalized);
 };
 
+function ensureFullHtmlDocument(rawHtml) {
+  const s = String(rawHtml || '').trim();
+  if (!s) return s;
+  if (/<html[\s>]/i.test(s)) return s;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /></head><body style="margin:0;padding:0;background:#f8fafc;">${s}</body></html>`;
+}
+
 export const sendViaProvider = async ({
   from,
   to,
@@ -183,6 +190,7 @@ export const sendViaProvider = async ({
 }) => {
   const provider = getActiveEmailProvider();
   const recipients = Array.isArray(to) ? to : [to];
+  html = ensureFullHtmlDocument(html);
 
   const writeLog = async (result) => {
     if (skipLog) return null;

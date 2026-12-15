@@ -584,7 +584,7 @@ export const sendQuoteAcceptedEmail = async ({
         <div style="background: #eff6ff; border-left: 4px solid #2563EB; padding: 14px 16px; border-radius: 8px; margin: 18px 0;">
           <strong style="color: #1e40af; font-size: 13px; display: block; margin-bottom: 4px;">Next Steps to Lock in Inspection:</strong>
           <ol style="margin: 0; padding-left: 18px; color: #1e3a8a; font-size: 13px; line-height: 1.5;">
-            <li>Review &amp; Digitally Sign your <strong>RICS Terms of Engagement</strong> in your client portal.</li>
+            <li>Review &amp; Digitally Sign your <strong>Terms of Engagement</strong> in your client portal.</li>
             <li>Settle invoice securely to lock in your priority surveyor inspection slot.</li>
           </ol>
         </div>
@@ -630,7 +630,7 @@ export const sendQuoteAcceptedEmail = async ({
                 <tr><td style="padding: 6px 0; color: #64748b;">Property:</td><td style="font-weight: 600;">${escapeHtml(propertyAddress || 'Subject Property')}</td></tr>
                 <tr><td style="padding: 6px 0; color: #64748b;">Survey Standard:</td><td>${escapeHtml(surveyType || 'RICS Survey')}</td></tr>
                 ${totalAmount ? `<tr><td style="padding: 6px 0; color: #64748b;">Agreed Fee:</td><td style="font-weight: 800; color: #059669; font-size: 15px;">£${escapeHtml(totalAmount)}</td></tr>` : ''}
-                <tr><td style="padding: 6px 0; color: #64748b;">Next Action:</td><td>Generate RICS Terms of Engagement and allocate chartered surveyor.</td></tr>
+                <tr><td style="padding: 6px 0; color: #64748b;">Next Action:</td><td>Generate Terms of Engagement and allocate chartered surveyor.</td></tr>
               </table>
               <div style="margin-top: 20px;">
                 <a href="${getFrontendBaseUrl()}/admin/jobs" style="background: #0B1F4D; color: #ffffff; padding: 12px 24px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13px;">Manage Instruction in Admin Portal &rarr;</a>
@@ -713,7 +713,7 @@ export const sendTermsSignedEmail = async ({
       ${buildEmailHeader('NJS PROPERTY GROUP — TERMS ACCEPTED & SIGNED', 'Legally Binding RICS Mandate Completed')}
       <div style="padding: 28px; color: #1e293b; font-size: 14px; line-height: 1.6;">
         <h2 style="color: #059669; font-size: 18px; margin-top: 0;">✓ Terms accepted and signed</h2>
-        <p>Dear ${escapeHtml(formattedClientName)}, thank you for accepting your quotation and executing your RICS Terms of Engagement. Your signed agreement is now confirmed and archived.</p>
+        <p>Dear ${escapeHtml(formattedClientName)}, thank you for accepting your quotation and executing your Terms of Engagement. Your signed agreement is now confirmed and archived.</p>
         
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 20px 0;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
@@ -741,14 +741,6 @@ export const sendTermsSignedEmail = async ({
               <td style="padding: 6px 0; color: #64748b;">Execution Timestamp:</td>
               <td style="padding: 6px 0; font-weight: 700; color: #0f172a; text-align: right;">${escapeHtml(formattedDate)}</td>
             </tr>
-            ${
-              tamperAuditHash
-                ? `<tr>
-              <td style="padding: 6px 0; color: #64748b;">Digital Audit Hash:</td>
-              <td style="padding: 6px 0; font-family: monospace; font-size: 11px; color: #64748b; text-align: right;">${escapeHtml(tamperAuditHash.slice(0, 16))}...</td>
-            </tr>`
-                : ''
-            }
           </table>
         </div>
 
@@ -827,14 +819,14 @@ export const sendTermsProposalEmail = async ({
   termsLink,
 }) => {
   const formattedClientName = capitalizeName(clientName);
-  const subject = `RICS Terms of Engagement for Signature: ${propertyAddress || jobRef} — NJS Property Group`;
+  const subject = `Terms of Engagement for Signature: ${propertyAddress || jobRef} — NJS Property Group`;
   const cleanLink = termsLink || `${getFrontendBaseUrl()}/customer/terms-to-sign?email=${encodeURIComponent(to || '')}`;
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(11, 31, 77, 0.06);">
       ${buildEmailHeader('NJS PROPERTY GROUP — TERMS OF ENGAGEMENT', 'Mandatory RICS Statutory Mandate')}
       <div style="padding: 28px; color: #1e293b; font-size: 14px; line-height: 1.6;">
         <h2 style="color: #0B1F4D; font-size: 18px; margin-top: 0;">Dear ${escapeHtml(formattedClientName)},</h2>
-        <p>Your formal <strong>${escapeHtml(documentTitle || 'RICS Terms of Engagement')}</strong> contract has been prepared and is ready for your digital signature.</p>
+        <p>Your formal <strong>${escapeHtml(documentTitle || 'Terms of Engagement')}</strong> contract has been prepared and is ready for your digital signature.</p>
         
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 20px 0;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
@@ -1637,8 +1629,7 @@ export const sendInspectionWentAheadEmail = async ({
         <p>Dear ${escapeHtml(formattedClientName)},</p>
         <p><strong>The inspection went ahead and the report will be with you within 4-5 working days.</strong></p>
         <p>Property: <strong>${escapeHtml(propertyAddress || 'your property')}</strong> (${escapeHtml(jobRef || '')})<br/>
-        Survey Type: ${escapeHtml(surveyType || 'RICS Property Survey')}<br/>
-        Surveyor: ${escapeHtml(surveyorName || 'Assigned Chartered Surveyor')}</p>
+        Survey Type: ${escapeHtml(surveyType || 'RICS Property Survey')}</p>
         <div style="text-align: center; margin: 24px 0;">
           <a href="${trackUrl}" style="background: #0B1F4D; color: #ffffff; padding: 12px 26px; border-radius: 10px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13.5px;">Track Live Survey Progress &rarr;</a>
         </div>

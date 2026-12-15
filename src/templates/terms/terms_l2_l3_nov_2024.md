@@ -54,7 +54,7 @@ The Belmont, Belmont Road, Uxbridge, UB8 1HE
 
 Telephone
 
-07444918809
+0333 305 2777
 
 Email
 
@@ -406,7 +406,7 @@ THE BELMONT, BELMONT ROAD, UXBRIDGE, UB8 1HE
 
 Tel: 
 
-07387607729
+0333 305 2777
 
 Email: info@njspropertygroup.com Website: www.njspropertygroup.com
 

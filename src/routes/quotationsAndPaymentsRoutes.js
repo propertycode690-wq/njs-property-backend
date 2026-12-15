@@ -9,6 +9,7 @@ import {
   createQuote,
   updateQuote,
   updateQuoteStatus,
+  resendQuoteProposal,
   settleBacsPayment,
   recordUnmatchedPayment,
   softDeleteQuote,
@@ -46,6 +47,7 @@ router.get('/metrics', getQuotationsAndPaymentsMetrics);
 router.post('/quotes/preview', previewQuoteEmail);
 router.post('/quotes', createQuote);
 router.post('/quote', createQuote);
+router.post('/quotes/:id/resend', resendQuoteProposal);
 router.put('/quotes/:id', updateQuote);
 router.patch('/quotes/:id', updateQuote);
 router.delete('/quotes/:id', authorizeOwner, softDeleteQuote);

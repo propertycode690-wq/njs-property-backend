@@ -138,9 +138,13 @@ model Lead {
   possibleDuplicateLeadId Int?
   lsdFee          Decimal?       @db.Decimal(12, 2)
   clientType      String         @default("INDIVIDUAL") @db.VarChar(32)
-  clientCompanyName    String?   @db.VarChar(191)
-  clientCompanyNumber  String?   @db.VarChar(64)
-  clientCompanyAddress String?   @db.VarChar(255)
+  clientCompanyName      String?   @db.VarChar(191)
+  clientCompanyNumber    String?   @db.VarChar(64)
+  clientCompanyAddress   String?   @db.VarChar(255)
+  estateAgentCompanyName String?   @db.VarChar(191)
+  estateAgentName        String?   @db.VarChar(191)
+  estateAgentPhone       String?   @db.VarChar(64)
+  estateAgentEmail       String?   @db.VarChar(191)
   additionalClients    Json?
   status          LeadStatus     @default(NEW)
   companyId       Int?
@@ -283,6 +287,7 @@ model Job {
   valuationScheduleJson   Json?
   valuerId                Int?
   specialInstructions     String?          @db.Text
+  estateAgentCompanyName  String?          @db.VarChar(191)
   estateAgentName         String?
   estateAgentPhone        String?
   estateAgentEmail        String?

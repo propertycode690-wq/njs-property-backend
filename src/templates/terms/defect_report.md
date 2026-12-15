@@ -31,7 +31,7 @@ Address
 The Belmont, Belmont Road, Uxbridge, UB8 1HE
 
 Telephone
- 07444918809
+ 0333 305 2777
 Email
 Info@njspropertygroup.com
 VAT no (if applicable)
@@ -235,7 +235,7 @@ Natasha J Shergill
 NJS PROPERTY GROUP
 THE BELMONT, BELMONT ROAD, UXBRIDGE, UB8 1HE 
 Tel: 
-07387607729
+0333 305 2777
 Email: info@njspropertygroup.com Website: www.njspropertygroup.com
 We will consider your complaint as quickly as possible and will acknowledge receipt of your complaint within 7 days. If we are not able to give you a full response, we will update you within 28 days.
 

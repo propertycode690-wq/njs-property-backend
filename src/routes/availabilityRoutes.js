@@ -17,7 +17,7 @@ const router = Router();
 router.use(verifyJWT);
 
 router.get('/slots', authorizeRoles('ADMIN', 'CUSTOMER', 'SURVEYOR'), getSlots);
-router.post('/book', authorizeRoles('ADMIN', 'CUSTOMER'), postBookSlot);
+router.post('/book', authorizeRoles('ADMIN'), postBookSlot);
 router.get('/diary', authorizeRoles('ADMIN'), getAdminDiary);
 router.patch('/appointments/:id/reschedule', authorizeRoles('ADMIN'), rescheduleAppointment);
 

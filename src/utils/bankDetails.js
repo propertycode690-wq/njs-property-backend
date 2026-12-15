@@ -11,7 +11,7 @@ export const getBankDetails = async () => {
     const rows = await prisma.systemSetting.findMany({
       where: {
         key: {
-          in: ['bank_account_name', 'bank_sort_code', 'bank_account_number'],
+          in: ['bank_name', 'bank_account_name', 'bank_sort_code', 'bank_account_number'],
         },
       },
     });
@@ -21,18 +21,22 @@ export const getBankDetails = async () => {
   }
 
   return {
+    bankName:
+      settingsMap.bank_name ||
+      process.env.BANK_NAME ||
+      'Metro',
     accountName:
       settingsMap.bank_account_name ||
       process.env.BANK_ACCOUNT_NAME ||
-      'NJS Property Group Ltd (Contact Admin for Account Name)',
+      'NJS PROPERTY GROUP LTD',
     sortCode:
       settingsMap.bank_sort_code ||
       process.env.BANK_SORT_CODE ||
-      'Pending configuration',
+      '23-05-80',
     accountNumber:
       settingsMap.bank_account_number ||
       process.env.BANK_ACCOUNT_NUMBER ||
-      'Pending configuration',
+      '46452283',
   };
 };
 
