@@ -427,7 +427,7 @@ export const addCallLog = async (req, res, next) => {
       type: 'CALL_LOGGED',
       title: 'Telephone Call Logged',
       summary: `${summary} (by ${req.user?.name || 'Staff'})`,
-    }).catch(() => {});
+    }).catch(() => { });
 
     return ApiResponse.created(res, { callLog }, 'Call log appended');
   } catch (error) {
@@ -882,7 +882,7 @@ export const deleteLead = async (req, res, next) => {
             prisma.complaintLog.deleteMany({ where: { leadId: el.id } }),
             prisma.quote.deleteMany({ where: { leadId: el.id } }),
             prisma.job.updateMany({ where: { leadId: el.id }, data: { leadId: null } }),
-            prisma.lead.delete({ where: { id: el.id } }),
+            prisma.lead.deleteMany({ where: { id: el.id } }),
           ]);
         } catch (delErr) {
           console.error(`[crmAndLeadsController] Failed to delete lead ${el.id}:`, delErr.message);
@@ -908,7 +908,7 @@ export const deleteLead = async (req, res, next) => {
         prisma.complaintLog.deleteMany({ where: { leadId: targetLead.id } }),
         prisma.quote.deleteMany({ where: { leadId: targetLead.id } }),
         prisma.job.updateMany({ where: { leadId: targetLead.id }, data: { leadId: null } }),
-        prisma.lead.delete({ where: { id: targetLead.id } }),
+        prisma.lead.deleteMany({ where: { id: targetLead.id } }),
       ]);
     } catch (delErr) {
       console.error('[crmAndLeadsController] Failed to delete lead and cascade records:', delErr.message);
@@ -1278,15 +1278,15 @@ async function resolveClientTargets({ email, leadId, jobId, contactId }) {
       : Promise.resolve([]),
     jobOr.length
       ? prisma.job.findMany({
-          where: { OR: jobOr },
-          select: { id: true, clientEmail: true, contactId: true, clientId: true, leadId: true },
-        })
+        where: { OR: jobOr },
+        select: { id: true, clientEmail: true, contactId: true, clientId: true, leadId: true },
+      })
       : Promise.resolve([]),
     cleanEmail
       ? prisma.user.findUnique({
-          where: { email_role: { email: cleanEmail, role: 'CUSTOMER' } },
-          select: { id: true, email: true, role: true },
-        })
+        where: { email_role: { email: cleanEmail, role: 'CUSTOMER' } },
+        select: { id: true, email: true, role: true },
+      })
       : Promise.resolve(null),
   ]);
 
@@ -1305,9 +1305,9 @@ async function resolveClientTargets({ email, leadId, jobId, contactId }) {
 
   const matchedUsers = userOr.length
     ? await prisma.user.findMany({
-        where: { OR: userOr },
-        select: { id: true, email: true, role: true },
-      })
+      where: { OR: userOr },
+      select: { id: true, email: true, role: true },
+    })
     : [];
 
   const matchingUser = initialUser || matchedUsers[0] || null;
@@ -1339,9 +1339,9 @@ async function resolveClientTargets({ email, leadId, jobId, contactId }) {
 
   const jobs = expandedJobOr.length
     ? await prisma.job.findMany({
-        where: { OR: expandedJobOr },
-        select: { id: true, clientEmail: true, contactId: true, clientId: true },
-      })
+      where: { OR: expandedJobOr },
+      select: { id: true, clientEmail: true, contactId: true, clientId: true },
+    })
     : initialJobs;
 
   const jobIds = [...new Set(jobs.map((j) => j.id))];
