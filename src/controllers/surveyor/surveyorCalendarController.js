@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { prisma } from '../../config/db.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
+import { getFrontendBaseUrl } from '../../services/emailService.js';
 import {
   londonLocalToUtc,
   formatLondonDate,
@@ -57,8 +58,9 @@ const escapeIcs = (str) => {
 /**
  * Build RFC 5545 VEVENT string for a single Job
  */
-const buildJobVEvent = (job, frontendUrl = 'http://localhost:5173') => {
-  const inspectionDate = job.inspectionDate ? new Date(job.inspectionDate) : new Date();
+const buildJobVEvent = (job, frontendUrl) => {
+  if (!job || (!job.inspectionDate && !job._appointmentStart)) return null;
+  const inspectionDate = new Date(job._appointmentStart || job.inspectionDate);
 
   let startDate;
   let endDate;
@@ -107,18 +109,20 @@ const buildJobVEvent = (job, frontendUrl = 'http://localhost:5173') => {
   const location = `${job.propertyAddress || ''}, ${job.postcode || ''}`.trim().replace(/^,\s*/, '');
 
   const keyAccess =
-    job.keyCollectionDetails || 'Contact Estate Agent / Vendor directly for access keys';
+    job.accessInstructions ||
+    job.keyCollectionDetails ||
+    'No access details recorded';
   const companyInfo = job.company
-    ? `${job.company.name} (${job.company.contactPhone || 'N/A'})`
+    ? `${job.company.name}${job.company.contactPhone ? ` (${job.company.contactPhone})` : ''}`
     : 'Direct Client';
-  const specialNotes =
-    job.specialInstructions || 'Strict RICS daylight protocol applies (10:00 - 16:00)';
+  const specialNotes = job.specialInstructions || 'None recorded';
+  const portalUrl = frontendUrl ? `${frontendUrl.replace(/\/+$/, '')}/surveyor/dashboard` : '';
 
   const descLines = [
     `NJS PROPERTY GROUP - RICS SURVEY DIARY`,
     `Ref: ${job.reference || `JOB-${job.id}`}`,
-    `Service: ${job.serviceType || 'RICS Level 2 Survey'}`,
-    `Client: ${job.clientName || 'Valued Client'}`,
+    `Service: ${job.serviceType || 'RICS Property Survey'}`,
+    `Client: ${job.clientName || 'Client'}`,
     `----------------------------------------`,
     `KEY COLLECTION & ACCESS PROTOCOL:`,
     `${keyAccess}`,
@@ -127,7 +131,7 @@ const buildJobVEvent = (job, frontendUrl = 'http://localhost:5173') => {
     `SPECIAL INSTRUCTIONS & DAYLIGHT PROTOCOL:`,
     `${specialNotes}`,
     `Daylight Window: 10:00 - 16:00 UK Time`,
-    `Direct Portal Link: ${frontendUrl}/surveyor/dashboard`,
+    ...(portalUrl ? [`Direct Portal Link: ${portalUrl}`] : []),
   ].join('\n');
 
   return [
@@ -139,7 +143,7 @@ const buildJobVEvent = (job, frontendUrl = 'http://localhost:5173') => {
     `SUMMARY:${escapeIcs(title)}`,
     `LOCATION:${escapeIcs(location)}`,
     `DESCRIPTION:${escapeIcs(descLines)}`,
-    `URL:${frontendUrl}/surveyor/dashboard`,
+    ...(portalUrl ? [`URL:${portalUrl}`] : []),
     'STATUS:CONFIRMED',
     'CATEGORIES:RICS Survey,Inspection,NJS Property Group',
     'TRANSP:OPAQUE',
@@ -261,6 +265,10 @@ export const getSurveyorIcalFeed = async (req, res, next) => {
       select: { id: true, name: true, email: true },
     });
 
+    if (!surveyor) {
+      return res.status(401).send('Unauthorized calendar feed access');
+    }
+
     const [appointments, jobs] = await Promise.all([
       prisma.appointment.findMany({
         where: { surveyorId, status: 'SCHEDULED' },
@@ -287,11 +295,12 @@ export const getSurveyorIcalFeed = async (req, res, next) => {
       }),
     ]);
 
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-    const surveyorName = surveyor?.name || 'Surveyor';
+    const frontendUrl = getFrontendBaseUrl();
+    const surveyorName = surveyor.name || `Surveyor ${surveyor.id}`;
 
-    const coveredJobIds = new Set(appointments.map((a) => a.jobId));
-    const appointmentJobs = appointments.map((a) => ({
+    const validAppointments = appointments.filter((a) => Boolean(a.job));
+    const coveredJobIds = new Set(validAppointments.map((a) => a.jobId));
+    const appointmentJobs = validAppointments.map((a) => ({
       ...a.job,
       _appointmentStart: a.start,
       _appointmentEnd: a.end,
@@ -302,6 +311,7 @@ export const getSurveyorIcalFeed = async (req, res, next) => {
 
     const eventsIcs = [...appointmentJobs, ...legacyJobs]
       .map((j) => buildJobVEvent(j, frontendUrl))
+      .filter(Boolean)
       .join('\r\n');
 
     const icsContent = [
@@ -357,8 +367,11 @@ export const downloadJobIcs = async (req, res, next) => {
       return res.status(404).send('Inspection job not found');
     }
 
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = getFrontendBaseUrl();
     const eventIcs = buildJobVEvent(job, frontendUrl);
+    if (!eventIcs) {
+      return res.status(400).send('Inspection job does not have a scheduled date yet');
+    }
 
     const icsContent = [
       'BEGIN:VCALENDAR',

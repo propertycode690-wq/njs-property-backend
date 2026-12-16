@@ -187,8 +187,8 @@ export async function isUserInactiveByEmail(email) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!cleanEmail || !cleanEmail.includes('@')) return false;
   try {
-    const user = await prisma.user.findUnique({
-      where: { email: cleanEmail },
+    const user = await prisma.user.findFirst({
+      where: { email: cleanEmail, role: 'CUSTOMER' },
       select: { status: true },
     });
     return Boolean(user && (user.status === 'INACTIVE' || user.status === 'BLOCKED'));

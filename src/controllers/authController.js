@@ -223,7 +223,7 @@ export const register = async (req, res, next) => {
     const hashedPassword = await bcrypt.hash(cleanPassword, salt);
 
     const existingUser = await prisma.user.findUnique({
-      where: { email: cleanEmail },
+      where: { email_role: { email: cleanEmail, role: 'CUSTOMER' } },
     });
 
     const genericMsg = 'If this email can be registered, check your inbox';
@@ -301,12 +301,69 @@ export const login = async (req, res, next) => {
       throw ApiError.badRequest('Email and password are required');
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: cleanEmail },
-      include: { surveyorProfile: true },
-    });
+    const resolvePortalRole = (rawPortalRole) => {
+      if (!rawPortalRole) return null;
+      const pRole = String(rawPortalRole).toUpperCase().trim();
+      if (pRole === 'ADMIN' || pRole === 'SUPER_ADMIN') return 'ADMIN';
+      if (pRole === 'SURVEYOR') return 'SURVEYOR';
+      if (pRole === 'CUSTOMER' || pRole === 'CLIENT') return 'CUSTOMER';
+      return null;
+    };
+
+    const expectedRole = resolvePortalRole(portalRole);
+    let user = null;
+    let roleMismatchUser = null;
+
+    if (expectedRole) {
+      user = await prisma.user.findUnique({
+        where: { email_role: { email: cleanEmail, role: expectedRole } },
+        include: { surveyorProfile: true },
+      });
+      if (!user) {
+        roleMismatchUser = await prisma.user.findFirst({
+          where: { email: cleanEmail },
+          select: { id: true, role: true },
+        });
+      }
+    } else {
+      const candidates = await prisma.user.findMany({
+        where: { email: cleanEmail },
+        include: { surveyorProfile: true },
+      });
+      if (candidates.length === 1) {
+        user = candidates[0];
+      } else if (candidates.length > 1) {
+        const activeCandidates = candidates.filter((c) => c.status === 'ACTIVE');
+        const pool = activeCandidates.length > 0 ? activeCandidates : candidates;
+        for (const candidate of pool) {
+          if (await bcrypt.compare(cleanPassword, candidate.password)) {
+            user = candidate;
+            break;
+          }
+        }
+        if (!user) user = pool[0];
+      }
+    }
 
     const ipAddress = getClientIp(req);
+
+    if (!user && roleMismatchUser) {
+      if (expectedRole === 'ADMIN') {
+        throw ApiError.forbidden(
+          'Access Denied: This login portal is strictly reserved for NJS Operations & Administrative personnel. Customers please use the Client Portal, and Surveyors use the Surveyor Portal.'
+        );
+      }
+      if (expectedRole === 'SURVEYOR') {
+        throw ApiError.forbidden(
+          'Access Denied: This login portal is strictly reserved for RICS Field Surveyors. Customers please use the Client Portal, and Staff use the Admin Portal.'
+        );
+      }
+      if (expectedRole === 'CUSTOMER') {
+        throw ApiError.forbidden(
+          'Access Denied: This portal is strictly for Property Clients. Staff and surveyors please use the Staff Back-Office.'
+        );
+      }
+    }
 
     if (!user) {
       await recordAuthAudit({ action: 'LOGIN_FAILED', details: `Unknown email: ${cleanEmail}`, ipAddress });
@@ -659,7 +716,7 @@ export const activatePortal = async (req, res, next) => {
       where: {
         OR: [
           ...(payload.id ? [{ id: payload.id }] : []),
-          ...(cleanEmail ? [{ email: cleanEmail }] : []),
+          ...(cleanEmail ? [{ email: cleanEmail, role: 'CUSTOMER' }] : []),
         ],
       },
     });
@@ -738,13 +795,27 @@ export const activatePortal = async (req, res, next) => {
 export const forgotPassword = async (req, res, next) => {
   try {
     const cleanEmail = String(req.body?.email || '').toLowerCase().trim();
+    const rawPortalRole = req.body?.portalRole;
     const genericMsg = 'If an account exists for that email, password reset instructions have been sent.';
 
     if (!cleanEmail || !cleanEmail.includes('@')) {
       return ApiResponse.success(res, null, genericMsg);
     }
 
-    const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    let targetRole = null;
+    if (rawPortalRole) {
+      const upperRole = String(rawPortalRole).toUpperCase().trim();
+      if (upperRole === 'ADMIN' || upperRole === 'SUPER_ADMIN') targetRole = 'ADMIN';
+      else if (upperRole === 'SURVEYOR') targetRole = 'SURVEYOR';
+      else if (upperRole === 'CUSTOMER' || upperRole === 'CLIENT') targetRole = 'CUSTOMER';
+    }
+
+    const user = targetRole
+      ? await prisma.user.findUnique({ where: { email_role: { email: cleanEmail, role: targetRole } } })
+      : await prisma.user.findFirst({
+          where: { email: cleanEmail, status: { notIn: ['BLOCKED', 'INACTIVE'] } },
+          orderBy: { id: 'asc' },
+        });
     if (user && user.status !== 'BLOCKED' && user.status !== 'INACTIVE') {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');

@@ -10,7 +10,7 @@ datasource db {
 model User {
   id              Int              @id @default(autoincrement())
   name            String
-  email           String           @unique
+  email           String
   password        String
   role                 Role             @default(CUSTOMER)
   adminLevel           String           @default("OWNER") @db.VarChar(16)
@@ -63,6 +63,8 @@ model User {
   jobNotes              JobNote[]      @relation("JobNoteAuthor")
   preferences           UserPreference[] @relation("UserPreferences")
 
+  @@unique([email, role])
+  @@index([email])
   @@map("users")
 }
 

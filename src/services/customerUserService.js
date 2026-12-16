@@ -17,7 +17,7 @@ export const ensureCustomerUser = async ({ email, name, phone }) => {
   }
 
   let user = await prisma.user.findUnique({
-    where: { email: cleanEmail },
+    where: { email_role: { email: cleanEmail, role: 'CUSTOMER' } },
   });
 
   if (!user) {

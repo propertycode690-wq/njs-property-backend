@@ -23,9 +23,11 @@ export const inviteAdminUser = async (req, res, next) => {
     }
     const level = adminLevel === 'OWNER' ? 'OWNER' : 'STAFF';
 
-    const existing = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    const existing = await prisma.user.findUnique({
+      where: { email_role: { email: cleanEmail, role: 'ADMIN' } },
+    });
     if (existing) {
-      throw ApiError.badRequest('A user with this email already exists.');
+      throw ApiError.badRequest('An admin account with this email already exists.');
     }
 
     const tempPassword = crypto.randomBytes(16).toString('hex');

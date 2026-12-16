@@ -92,8 +92,9 @@ export const onboardSurveyor = async (req, res, next) => {
       throw ApiError.badRequest('Surveyor name and email are required');
     }
 
+    const cleanEmail = email.toLowerCase().trim();
     const existing = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() },
+      where: { email_role: { email: cleanEmail, role: 'SURVEYOR' } },
     });
     if (existing) {
       throw ApiError.badRequest('A surveyor with this email already exists');
@@ -105,7 +106,7 @@ export const onboardSurveyor = async (req, res, next) => {
     const surveyor = await prisma.user.create({
       data: {
         name,
-        email: email.toLowerCase(),
+        email: cleanEmail,
         password: hashedPassword,
         role: 'SURVEYOR',
         phone,

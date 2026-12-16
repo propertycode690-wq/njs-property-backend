@@ -906,6 +906,10 @@ export const getNotifications = async (req, res, next) => {
 
     const unreadCount = formatted.filter((n) => !n.read).length;
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+
     return ApiResponse.success(res, {
       notifications: formatted,
       unreadCount,
@@ -1008,10 +1012,20 @@ export const markAllAsRead = async (req, res, next) => {
     const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
     const isSurveyor = userRole === 'SURVEYOR';
 
+    const userEmail = (user.email || '').trim().toLowerCase();
+    let userIds = [user.id];
+    if (userEmail) {
+      const matchingUsers = await prisma.user.findMany({
+        where: { email: userEmail },
+        select: { id: true },
+      }).catch(() => []);
+      userIds = Array.from(new Set([user.id, ...matchingUsers.map((u) => u.id)].filter(Boolean)));
+    }
+
     await prisma.notification.updateMany({
       where: {
         OR: [
-          { userId: user.id },
+          { userId: { in: userIds } },
           ...(isAdmin ? [{ role: 'ADMIN' }, { role: null, userId: null }, { role: 'SURVEYOR' }] : []),
           ...(isSurveyor ? [{ role: 'SURVEYOR', userId: null }] : []),
         ],
@@ -1188,9 +1202,19 @@ export const clearNotifications = async (req, res, next) => {
     const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
     const isSurveyor = userRole === 'SURVEYOR';
 
+    const userEmail = (user.email || '').trim().toLowerCase();
+    let userIds = [user.id];
+    if (userEmail) {
+      const matchingUsers = await prisma.user.findMany({
+        where: { email: userEmail },
+        select: { id: true },
+      }).catch(() => []);
+      userIds = Array.from(new Set([user.id, ...matchingUsers.map((u) => u.id)].filter(Boolean)));
+    }
+
     const ownerFilter = {
       OR: [
-        { userId: user.id },
+        { userId: { in: userIds } },
         ...(isAdmin ? [{ role: 'ADMIN' }, { role: null, userId: null }, { role: 'SURVEYOR' }] : []),
         ...(isSurveyor ? [{ role: 'SURVEYOR' }] : []),
       ],

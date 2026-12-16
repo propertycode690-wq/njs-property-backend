@@ -1060,7 +1060,7 @@ export const getClientFile = async (req, res, next) => {
     const [user, emailContact] = await Promise.all([
       resolvedEmail
         ? prisma.user.findUnique({
-          where: { email: resolvedEmail },
+          where: { email_role: { email: resolvedEmail, role: 'CUSTOMER' } },
           select: { id: true, name: true, email: true, phone: true, status: true },
         })
         : Promise.resolve(null),
@@ -1242,20 +1242,92 @@ async function resolveClientTargets({ email, leadId, jobId, contactId }) {
   if (parsedLeadId && !Number.isNaN(parsedLeadId)) jobOr.push({ leadId: parsedLeadId });
   if (cleanEmail) jobOr.push({ clientEmail: cleanEmail });
 
-  const [leads, jobs, matchingUser] = await Promise.all([
-    leadOr.length ? prisma.lead.findMany({ where: { OR: leadOr }, select: { id: true, clientEmail: true } }) : Promise.resolve([]),
-    jobOr.length ? prisma.job.findMany({ where: { OR: jobOr }, select: { id: true, clientEmail: true, contactId: true } }) : Promise.resolve([]),
-    cleanEmail ? prisma.user.findUnique({ where: { email: cleanEmail }, select: { id: true } }) : Promise.resolve(null),
+  const [initialLeads, initialJobs, initialUser] = await Promise.all([
+    leadOr.length
+      ? prisma.lead.findMany({ where: { OR: leadOr }, select: { id: true, clientEmail: true } })
+      : Promise.resolve([]),
+    jobOr.length
+      ? prisma.job.findMany({
+          where: { OR: jobOr },
+          select: { id: true, clientEmail: true, contactId: true, clientId: true, leadId: true },
+        })
+      : Promise.resolve([]),
+    cleanEmail
+      ? prisma.user.findUnique({
+          where: { email_role: { email: cleanEmail, role: 'CUSTOMER' } },
+          select: { id: true, email: true, role: true },
+        })
+      : Promise.resolve(null),
   ]);
 
+  if (!cleanEmail) {
+    const inferredEmail =
+      initialJobs.find((j) => j.clientEmail)?.clientEmail ||
+      initialLeads.find((l) => l.clientEmail)?.clientEmail ||
+      '';
+    cleanEmail = inferredEmail ? String(inferredEmail).trim().toLowerCase() : '';
+  }
+
+  const userOr = [];
+  if (cleanEmail) userOr.push({ email: cleanEmail, role: 'CUSTOMER' });
+  const jobClientIds = [...new Set(initialJobs.map((j) => j.clientId).filter(Boolean))];
+  if (jobClientIds.length) userOr.push({ id: { in: jobClientIds }, role: 'CUSTOMER' });
+
+  const matchedUsers = userOr.length
+    ? await prisma.user.findMany({
+        where: { OR: userOr },
+        select: { id: true, email: true, role: true },
+      })
+    : [];
+
+  const matchingUser = initialUser || matchedUsers[0] || null;
+  const customerUserIds = [...new Set(matchedUsers.filter((u) => u.role === 'CUSTOMER').map((u) => u.id))];
+  const customerEmails = [
+    ...new Set([
+      ...(cleanEmail ? [cleanEmail] : []),
+      ...matchedUsers.filter((u) => u.role === 'CUSTOMER' && u.email).map((u) => u.email.toLowerCase().trim()),
+    ]),
+  ];
+
+  // Expand leads & jobs to catch any job linked via clientId or leadId so FK constraints never block deletion
+  const expandedLeadOr = [...leadOr];
+  for (const l of initialLeads) expandedLeadOr.push({ id: l.id });
+  for (const j of initialJobs) {
+    if (j.leadId) expandedLeadOr.push({ id: j.leadId });
+  }
+  for (const ce of customerEmails) expandedLeadOr.push({ clientEmail: ce });
+
+  const leads = expandedLeadOr.length
+    ? await prisma.lead.findMany({ where: { OR: expandedLeadOr }, select: { id: true, clientEmail: true } })
+    : initialLeads;
   const leadIds = [...new Set(leads.map((l) => l.id))];
+
+  const expandedJobOr = [...jobOr];
+  if (leadIds.length) expandedJobOr.push({ leadId: { in: leadIds } });
+  if (customerUserIds.length) expandedJobOr.push({ clientId: { in: customerUserIds } });
+  for (const ce of customerEmails) expandedJobOr.push({ clientEmail: ce });
+
+  const jobs = expandedJobOr.length
+    ? await prisma.job.findMany({
+        where: { OR: expandedJobOr },
+        select: { id: true, clientEmail: true, contactId: true, clientId: true },
+      })
+    : initialJobs;
+
   const jobIds = [...new Set(jobs.map((j) => j.id))];
   const contactIds = [...new Set([
     ...(parsedContactId && !Number.isNaN(parsedContactId) ? [parsedContactId] : []),
     ...jobs.map((j) => j.contactId).filter(Boolean),
   ])];
 
-  return { cleanEmail, leadIds, jobIds, contactIds, userExists: Boolean(matchingUser) };
+  return {
+    cleanEmail,
+    leadIds,
+    jobIds,
+    contactIds,
+    customerUserIds,
+    userExists: Boolean(matchingUser),
+  };
 }
 
 /**
@@ -1282,7 +1354,7 @@ export const archiveClientRecord = async (req, res, next) => {
         ? [prisma.job.updateMany({ where: { id: { in: jobIds } }, data: { cancelled: true, isHistorical: true } })]
         : []),
       ...(cleanEmail
-        ? [prisma.user.updateMany({ where: { email: cleanEmail }, data: { status: 'INACTIVE' } })]
+        ? [prisma.user.updateMany({ where: { email: cleanEmail, role: 'CUSTOMER' }, data: { status: 'INACTIVE' } })]
         : []),
     ]);
 
@@ -1326,7 +1398,7 @@ export const unarchiveClientRecord = async (req, res, next) => {
         ? [prisma.job.updateMany({ where: { id: { in: jobIds } }, data: { cancelled: false, isHistorical: false } })]
         : []),
       ...(cleanEmail
-        ? [prisma.user.updateMany({ where: { email: cleanEmail }, data: { status: 'ACTIVE' } })]
+        ? [prisma.user.updateMany({ where: { email: cleanEmail, role: 'CUSTOMER' }, data: { status: 'ACTIVE' } })]
         : []),
     ]);
 
@@ -1364,8 +1436,8 @@ export const deleteClientRecord = async (req, res, next) => {
       throw ApiError.badRequest('Provide email, leadId, jobId, or contactId to delete.');
     }
 
-    const { cleanEmail, leadIds, jobIds, contactIds } = await resolveClientTargets({ email, leadId, jobId, contactId });
-    if (leadIds.length === 0 && jobIds.length === 0 && contactIds.length === 0 && !cleanEmail) {
+    const { cleanEmail, leadIds, jobIds, contactIds, customerUserIds } = await resolveClientTargets({ email, leadId, jobId, contactId });
+    if (leadIds.length === 0 && jobIds.length === 0 && contactIds.length === 0 && customerUserIds.length === 0 && !cleanEmail) {
       throw ApiError.notFound('No matching client records found to delete.');
     }
 
@@ -1384,6 +1456,7 @@ export const deleteClientRecord = async (req, res, next) => {
         await tx.message.deleteMany({ where: { jobId: { in: jobIds } } });
         await tx.auditLog.deleteMany({ where: { jobId: { in: jobIds } } });
         await tx.document.deleteMany({ where: { jobId: { in: jobIds } } });
+        await tx.conversation.updateMany({ where: { jobId: { in: jobIds } }, data: { jobId: null } });
         await tx.job.deleteMany({ where: { id: { in: jobIds } } });
       }
       if (leadIds.length) {
@@ -1404,8 +1477,12 @@ export const deleteClientRecord = async (req, res, next) => {
           },
         });
       }
-      if (cleanEmail) {
-        await tx.user.deleteMany({ where: { email: cleanEmail, role: 'CUSTOMER' } });
+      if (customerUserIds.length) {
+        await tx.auditLog.deleteMany({ where: { userId: { in: customerUserIds } } });
+        await tx.message.deleteMany({ where: { senderId: { in: customerUserIds } } });
+        await tx.conversation.deleteMany({ where: { customerId: { in: customerUserIds } } });
+        await tx.job.updateMany({ where: { clientId: { in: customerUserIds } }, data: { clientId: null } });
+        await tx.user.deleteMany({ where: { id: { in: customerUserIds }, role: 'CUSTOMER' } });
       }
     });
 
@@ -1506,9 +1583,12 @@ export const updateClientDetails = async (req, res, next) => {
     if (trimmedNewEmail !== undefined && trimmedNewEmail) contactUpdate.email = trimmedNewEmail;
 
     if (trimmedNewEmail && effectiveEmail && trimmedNewEmail !== effectiveEmail) {
-      const conflictUser = await prisma.user.findUnique({ where: { email: trimmedNewEmail }, select: { id: true } });
+      const conflictUser = await prisma.user.findUnique({
+        where: { email_role: { email: trimmedNewEmail, role: 'CUSTOMER' } },
+        select: { id: true },
+      });
       if (conflictUser) {
-        throw ApiError.conflict(`A user account with email ${trimmedNewEmail} already exists.`);
+        throw ApiError.conflict(`A customer account with email ${trimmedNewEmail} already exists.`);
       }
     }
 
