@@ -1268,7 +1268,9 @@ export const logoutOtherSessions = async (req, res, next) => {
       data: { tokenVersion: { increment: 1 } },
       include: { surveyorProfile: true },
     });
-    const newToken = signAccessToken(updated);
+    const newToken = signAccessToken(updated, {
+      twoFactorVerified: Boolean(req.twoFactorVerified),
+    });
     await recordAuthAudit({
       userId: updated.id,
       action: 'LOGOUT_OTHER_SESSIONS',

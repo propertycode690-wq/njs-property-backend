@@ -344,25 +344,14 @@ export const executeDigitalSignature = async (req, res, next) => {
           term.jobId &&
           (customerSupplied.customerPhone ||
             customerSupplied.clientConcerns ||
-            customerSupplied.propertyLink ||
-            customerSupplied.vendorAgentDetails ||
-            customerSupplied.purchasePrice)
+            customerSupplied.vendorAgentDetails)
         ) {
           const jobPatch = {};
           if (customerSupplied.customerPhone) {
             jobPatch.clientPhone = customerSupplied.customerPhone;
           }
-          if (customerSupplied.propertyLink && !term.job?.propertyLink) {
-            jobPatch.propertyLink = customerSupplied.propertyLink;
-          }
           if (customerSupplied.vendorAgentDetails && !term.job?.estateAgentName) {
             jobPatch.estateAgentName = String(customerSupplied.vendorAgentDetails).slice(0, 191);
-          }
-          if (customerSupplied.purchasePrice && !term.job?.purchasePrice) {
-            const parsedPrice = Number(String(customerSupplied.purchasePrice).replace(/[^0-9.]/g, ''));
-            if (Number.isFinite(parsedPrice) && parsedPrice > 0) {
-              jobPatch.purchasePrice = parsedPrice;
-            }
           }
           if (customerSupplied.clientConcerns) {
             const existingNotes = String(term.job?.specialInstructions || '').trim();
