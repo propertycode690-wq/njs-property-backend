@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
+import { buildSurveyorProfileData } from './surveyorsController.js';
 
 /**
  * Superadmin Menu 2: Users & Roles
@@ -159,6 +160,16 @@ export const createUser = async (req, res, next) => {
       throw ApiError.badRequest(`A ${normalizedRole.toLowerCase()} account with this email address already exists`);
     }
 
+    const surveyorProfileData = normalizedRole === 'SURVEYOR'
+      ? buildSurveyorProfileData({
+          ...req.body,
+          accreditation: String(accreditation).trim(),
+          postcodesCovered: String(postcodesCovered || 'W, SW, WC').trim(),
+          maxLoad: req.body.maxLoad ?? 8,
+          piiValidated: true,
+        })
+      : null;
+
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(cleanPassword, salt);
 
@@ -181,10 +192,9 @@ export const createUser = async (req, res, next) => {
           ? {
             surveyorProfile: {
               create: {
-                accreditation: String(accreditation).trim(),
-                postcodesCovered: postcodesCovered || 'W, SW, WC',
                 activeLoad: 0,
                 maxLoad: 8,
+                ...surveyorProfileData,
               },
             },
           }
@@ -198,6 +208,7 @@ export const createUser = async (req, res, next) => {
         phone: true,
         status: true,
         createdAt: true,
+        surveyorProfile: true,
       },
     });
 
@@ -290,19 +301,44 @@ export const updateUser = async (req, res, next) => {
         },
       });
 
-      if (targetRole === 'SURVEYOR' && !existingUser.surveyorProfile) {
-        await tx.surveyorProfile.create({
-          data: {
-            userId: updated.id,
-            accreditation: String(accreditation || 'MRICS Chartered Valuation Surveyor').trim(),
-            postcodesCovered: String(postcodesCovered || 'W, SW, WC').trim(),
-            activeLoad: 0,
-            maxLoad: 8,
-          },
-        });
+      if (targetRole === 'SURVEYOR') {
+        const surveyorPatch = buildSurveyorProfileData(req.body);
+        if (!existingUser.surveyorProfile) {
+          await tx.surveyorProfile.create({
+            data: {
+              userId: updated.id,
+              accreditation: surveyorPatch.accreditation || 'Surveyor',
+              postcodesCovered: surveyorPatch.postcodesCovered || 'W, SW, WC',
+              activeLoad: 0,
+              maxLoad: surveyorPatch.maxLoad || 8,
+              piiValidated: true,
+              ...(surveyorPatch.piiExpiryDate !== undefined ? { piiExpiryDate: surveyorPatch.piiExpiryDate } : {}),
+              ...(surveyorPatch.piiPolicyNumber !== undefined ? { piiPolicyNumber: surveyorPatch.piiPolicyNumber } : {}),
+              ...(surveyorPatch.ricsNumber !== undefined ? { ricsNumber: surveyorPatch.ricsNumber } : {}),
+              ...(surveyorPatch.available !== undefined ? { available: surveyorPatch.available } : {}),
+            },
+          });
+        } else if (Object.keys(surveyorPatch).length > 0) {
+          await tx.surveyorProfile.update({
+            where: { userId: updated.id },
+            data: surveyorPatch,
+          });
+        }
       }
 
-      return updated;
+      return tx.user.findUnique({
+        where: { id: updated.id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          phone: true,
+          status: true,
+          updatedAt: true,
+          surveyorProfile: true,
+        },
+      });
     });
 
     return ApiResponse.success(res, { user }, 'User updated successfully');

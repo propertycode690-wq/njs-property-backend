@@ -18,6 +18,8 @@ import {
   getJobActivityTimeline,
   inlineUpdateJobFile,
   addJobNote,
+  updateJobNote,
+  deleteJobNote,
   sendPaymentRequest,
   sendPaymentReminder,
   addManualPayment,
@@ -41,6 +43,8 @@ router.get('/:id/file', authorizeRoles('ADMIN', 'SURVEYOR'), getJobFile);
 router.get('/:id/activity', authorizeRoles('ADMIN'), getJobActivityTimeline);
 router.patch('/:id/inline', authorizeRoles('ADMIN'), inlineUpdateJobFile);
 router.post('/:id/notes', authorizeRoles('ADMIN', 'SURVEYOR'), addJobNote);
+router.patch('/:id/notes/:noteId', authorizeRoles('ADMIN', 'SURVEYOR'), updateJobNote);
+router.delete('/:id/notes/:noteId', authorizeRoles('ADMIN', 'SURVEYOR'), deleteJobNote);
 router.post('/:id/payments/request', authorizeRoles('ADMIN'), sendPaymentRequest);
 router.post('/:id/payments/reminder', authorizeRoles('ADMIN'), sendPaymentReminder);
 router.post('/:id/payments/manual', authorizeRoles('ADMIN'), addManualPayment);

@@ -702,11 +702,7 @@ export const sendTermsSignedEmail = async ({
     totalFee !== undefined && totalFee !== null && Number(totalFee) > 0
       ? `£${Number(totalFee).toFixed(2)}`
       : null;
-  const resolvedPdfLink = signedPdfUrl
-    ? signedPdfUrl.startsWith('http')
-      ? signedPdfUrl
-      : `${getFrontendBaseUrl()}${signedPdfUrl.startsWith('/') ? '' : '/'}${signedPdfUrl}`
-    : `${getFrontendBaseUrl()}/customer/terms-to-sign`;
+  const resolvedPdfLink = `${getFrontendBaseUrl()}/customer/terms-to-sign${jobId ? `?jobId=${jobId}` : ''}`;
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(11, 31, 77, 0.06);">

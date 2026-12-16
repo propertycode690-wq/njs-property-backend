@@ -211,7 +211,7 @@ export async function updateTermsConfig({ serviceMapping, templateVersions, user
         details: JSON.stringify({ serviceMapping, templateVersions }),
         ipAddress,
       },
-    }).catch(() => {});
+    }).catch(() => { });
   }
   return getTermsConfig();
 }
@@ -333,8 +333,8 @@ export const renderTermsFromTemplate = async ({
     ? quote?.vatAmount !== null && quote?.vatAmount !== undefined
       ? Number(quote.vatAmount)
       : company.vatStatus === 'REGISTERED'
-      ? Number((totalNum - totalNum / 1.2).toFixed(2))
-      : 0
+        ? Number((totalNum - totalNum / 1.2).toFixed(2))
+        : 0
     : null;
   const netNum = hasAmount
     ? quote?.baseFee !== null && quote?.baseFee !== undefined
@@ -343,7 +343,10 @@ export const renderTermsFromTemplate = async ({
     : null;
   const netFeeDisplay = netNum !== null ? `£${netNum.toFixed(2)}` : 'As per issued quotation';
   const vatFeeDisplay = vatNum !== null ? `£${vatNum.toFixed(2)}` : 'As per issued quotation';
-  const agentSummary = [job?.estateAgentName, job?.estateAgentPhone, job?.estateAgentEmail].filter(Boolean).join(', ');
+  const agentSummary =
+    [job?.estateAgentName, job?.estateAgentPhone, job?.estateAgentEmail].filter(Boolean).join(', ') ||
+    customerSupplied.vendorAgentDetails ||
+    '';
   const keyholderSummary = [job?.keyholderName, job?.keyholderPhone, job?.keyholderEmail].filter(Boolean).join(', ');
   const vendorSummary = [job?.vendorName, job?.vendorPhone].filter(Boolean).join(', ');
   const accessDetails =
@@ -358,9 +361,17 @@ export const renderTermsFromTemplate = async ({
     ]
       .filter(Boolean)
       .join(' — ') || 'To be confirmed with agent/vendor';
-  const purchasePrice = job?.purchasePrice
+  const rawPrice = job?.purchasePrice
     ? Number(job.purchasePrice).toLocaleString('en-GB')
-    : 'Not disclosed';
+    : customerSupplied.purchasePrice
+      ? String(customerSupplied.purchasePrice).replace(/^£/, '').trim()
+      : '';
+  const purchasePrice = rawPrice || 'Not disclosed';
+  const resolvedPropertyLink = job?.propertyLink || customerSupplied.propertyLink || 'N/A';
+  const resolvedConcerns =
+    customerSupplied.clientConcerns ||
+    customerSupplied.specificConcerns ||
+    'Residential property inspection / valuation';
   const inspectionDate = job?.scheduledDate
     ? new Date(job.scheduledDate).toLocaleDateString('en-GB')
     : 'to be agreed';
@@ -378,9 +389,9 @@ export const renderTermsFromTemplate = async ({
     .replace(/\[\[t\|[^\]]*id:customer_email[^\]]*\]\]/gi, clientEmail)
     .replace(/\[\[t\|[^\]]*id:property_address[^\]]*\]\]/gi, propertyAddress)
     .replace(/\[\[t\|[^\]]*id:purchase_price[^\]]*\]\]/gi, purchasePrice)
-    .replace(/\[\[t\|[^\]]*id:property_link[^\]]*\]\]/gi, job?.propertyLink || 'N/A')
+    .replace(/\[\[t\|[^\]]*id:property_link[^\]]*\]\]/gi, resolvedPropertyLink)
     .replace(/\[\[t\|[^\]]*id:access_details[^\]]*\]\]/gi, accessDetails)
-    .replace(/\[\[t\|[^\]]*id:survey_purpose[^\]]*\]\]/gi, 'Residential property inspection / valuation')
+    .replace(/\[\[t\|[^\]]*id:survey_purpose[^\]]*\]\]/gi, resolvedConcerns)
     .replace(/\[\[t\|[^\]]*id:survey_type[^\]]*\]\]/gi, resolvedService)
     .replace(/\[\[t\|[^\]]*id:total_quote[^\]]*\]\]/gi, feeNumericStr)
     .replace(/\[\[s\|1\|[^\]]*\]\]/gi, customerSupplied.signatureText || 'Electronic acceptance (signed by Client)')
@@ -413,9 +424,9 @@ export const renderTermsFromTemplate = async ({
     [/(Email\s+)\[Complete here\]/gi, `$1${clientEmail || 'N/A'}`],
     [/(Address of the property to be surveyed:\s+)\[Complete here\]/gi, `$1${propertyAddress}`],
     [/(Purchase price\s+)£\[Complete here\]/gi, `$1£${purchasePrice}`],
-    [/(Rightmove\/ zoopla\/ property details link\s+)\[Complete here\]/gi, `$1${job?.propertyLink || 'N/A'}`],
+    [/(Rightmove\/ zoopla\/ property details link\s+)\[Complete here\]/gi, `$1${resolvedPropertyLink}`],
     [/(Estate Agent, Address, Email and telephone number:\s+)\[Complete here\]/gi, `$1${accessDetails}`],
-    [/(Purpose of Survey:\s*\(issues\/\s*concerns\)[\s\S]{0,120}?)\[Complete here\]/gi, '$1Residential property inspection / valuation'],
+    [/(Purpose of Survey:\s*\(issues\/\s*concerns\)[\s\S]{0,120}?)\[Complete here\]/gi, `$1${resolvedConcerns}`],
     [/(PRINT NAME:\s*)\[Complete here\]/gi, `$1${clientName}`],
     [/(ADD[’']L\. CLIENT NAME:\s*)\[Complete here\]/gi, `$1${secondClientName}`],
     [/(Fees and regulatory monitoring[\s\S]*?\.)\s+\[Complete here\]\s+\[Complete here\]/gi, '$1'],
@@ -426,10 +437,9 @@ export const renderTermsFromTemplate = async ({
     [/(Additional Client:\s+)\[Complete here\]/gi, `$1${secondClientName}`],
     [
       /(Signature:\s+)\[Complete here\](\s+Signature:\s+)\[Complete here\]/gi,
-      `$1${clientName} (Electronic signature on execution)$2${
-        secondClientName && secondClientName !== 'None'
-          ? `${secondClientName} (Electronic signature on execution)`
-          : 'N/A'
+      `$1${clientName} (Electronic signature on execution)$2${secondClientName && secondClientName !== 'None'
+        ? `${secondClientName} (Electronic signature on execution)`
+        : 'N/A'
       }`,
     ],
     [/(Signature:\s+)\[Complete here\]/gi, `$1${clientName} (Electronic signature on execution)`],
@@ -444,6 +454,10 @@ export const renderTermsFromTemplate = async ({
     body = body.replace(rx, val);
   }
 
+  if (customerSupplied.clientConcerns || customerSupplied.specificConcerns) {
+    body = body.replace(/e\.g:\s*cracks to brickwork,\s*damp,\s*roof tiles slipping,\s*etc\.?/gi, '').replace(/\n{3,}/g, '\n\n');
+  }
+
   // 3. Replace bracket placeholders [...]
   const bracketMap = [
     [/\[Confirm firm RICS registration number\]/gi, company.ricsFirmNumber || '[Confirm firm RICS registration number]'],
@@ -452,8 +466,8 @@ export const renderTermsFromTemplate = async ({
       company.vatStatus === 'REGISTERED'
         ? company.vatNumber
         : company.vatStatus === 'NOT_REGISTERED'
-        ? 'Not VAT registered'
-        : '[VAT number or not registered]',
+          ? 'Not VAT registered'
+          : '[VAT number or not registered]',
     ],
     [/\[Client 1\]/gi, clientName],
     [/\[Client 2 or additional clients\]/gi, secondClientName],
@@ -593,13 +607,7 @@ export const generateAndStoreSignedTermsPdf = async ({
     doc.moveDown(0.75);
 
     const cleanedContent = stripInternalReviewContent(String(term.content || ''));
-    const parsedSections = parseContractPackSections(cleanedContent, term.templateId || '');
-    const pdfBody =
-      parsedSections.ORDER_FORM || parsedSections.TERMS_CLAUSES
-        ? [parsedSections.ORDER_FORM, parsedSections.TERMS_CLAUSES, parsedSections.ACCEPTANCE]
-            .filter(Boolean)
-            .join('\n\n')
-        : cleanedContent;
+    const pdfBody = cleanedContent || `${term.documentTitle || 'Terms of Engagement'}\n\n${job?.serviceType || ''}`.trim();
 
     doc.fontSize(9).font('Helvetica').text(pdfBody, {
       align: 'left',
@@ -617,6 +625,19 @@ export const generateAndStoreSignedTermsPdf = async ({
     if (customerSupplied?.correspondenceAddress) {
       doc.text(`Correspondence Address: ${customerSupplied.correspondenceAddress}`);
     }
+    if (Array.isArray(term.confirmationsJson) && term.confirmationsJson.length > 0) {
+      doc.moveDown(0.4);
+      doc.font('Helvetica-Bold').text('Client Contract Pack Confirmations:');
+      doc.font('Helvetica');
+      for (const item of term.confirmationsJson) {
+        doc.text(`• ${String(item)}`);
+      }
+    }
+    if (term.earlyStartRequested) {
+      doc.moveDown(0.3);
+      doc.text('Early Start Requested (14-Day Cooling-Off Waiver): Yes');
+    }
+    doc.moveDown(0.4);
     doc.text(`Signed At (UTC): ${term.signedAt ? new Date(term.signedAt).toISOString() : new Date().toISOString()}`);
     doc.text(`Signer IP: ${term.signerIp || 'Recorded'}`);
     doc.text(`User Agent: ${term.signerUserAgent || 'Recorded'}`);

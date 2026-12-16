@@ -527,6 +527,95 @@ export const addJobNote = async (req, res, next) => {
 };
 
 /**
+ * PATCH /api/v1/survey-jobs/:id/notes/:noteId
+ * Edit an existing INTERNAL or ACCESS job note.
+ */
+export const updateJobNote = async (req, res, next) => {
+  try {
+    const jobId = parseInt(req.params.id, 10);
+    const noteId = parseInt(req.params.noteId, 10);
+    if (Number.isNaN(jobId) || jobId <= 0 || Number.isNaN(noteId) || noteId <= 0) {
+      throw ApiError.badRequest('Invalid job ID or note ID');
+    }
+
+    const content = String(req.body?.content || '').trim();
+    if (!content) {
+      throw ApiError.badRequest('Note content cannot be empty');
+    }
+
+    const job = await prisma.job.findUnique({ where: { id: jobId } });
+    if (!job) throw ApiError.notFound(`Job #${jobId} not found`);
+
+    if (req.user.role === 'SURVEYOR' && job.surveyorId !== req.user.id) {
+      throw ApiError.forbidden('You can only edit notes on jobs assigned to you');
+    }
+
+    const existingNote = await prisma.jobNote.findFirst({ where: { id: noteId, jobId } });
+    if (!existingNote) throw ApiError.notFound(`Note #${noteId} not found for this job`);
+
+    const note = await prisma.$transaction(async (tx) => {
+      const updated = await tx.jobNote.update({
+        where: { id: noteId },
+        data: { content },
+      });
+      await tx.auditLog.create({
+        data: {
+          jobId,
+          userId: req.user.id,
+          action: 'JOB_NOTE_UPDATED',
+          details: `${req.user.name || req.user.email} updated ${existingNote.noteType} note #${noteId}`,
+        },
+      });
+      return updated;
+    });
+
+    return ApiResponse.success(res, { note }, 'Note updated');
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * DELETE /api/v1/survey-jobs/:id/notes/:noteId
+ * Delete an existing INTERNAL or ACCESS job note.
+ */
+export const deleteJobNote = async (req, res, next) => {
+  try {
+    const jobId = parseInt(req.params.id, 10);
+    const noteId = parseInt(req.params.noteId, 10);
+    if (Number.isNaN(jobId) || jobId <= 0 || Number.isNaN(noteId) || noteId <= 0) {
+      throw ApiError.badRequest('Invalid job ID or note ID');
+    }
+
+    const job = await prisma.job.findUnique({ where: { id: jobId } });
+    if (!job) throw ApiError.notFound(`Job #${jobId} not found`);
+
+    if (req.user.role === 'SURVEYOR' && job.surveyorId !== req.user.id) {
+      throw ApiError.forbidden('You can only delete notes on jobs assigned to you');
+    }
+
+    const existingNote = await prisma.jobNote.findFirst({ where: { id: noteId, jobId } });
+    if (!existingNote) throw ApiError.notFound(`Note #${noteId} not found for this job`);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.jobNote.delete({ where: { id: noteId } });
+      await tx.auditLog.create({
+        data: {
+          jobId,
+          userId: req.user.id,
+          action: 'JOB_NOTE_DELETED',
+          details: `${req.user.name || req.user.email} deleted ${existingNote.noteType} note #${noteId}`,
+        },
+      });
+    });
+
+    return ApiResponse.success(res, { noteId }, 'Note deleted');
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
  * Ensure an invoice exists for the job (using latest quote if needed), then send Payment Request or Reminder.
  */
 async function handlePaymentEmail(req, res, next, isReminder) {

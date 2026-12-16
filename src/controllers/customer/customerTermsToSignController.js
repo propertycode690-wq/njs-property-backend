@@ -57,8 +57,13 @@ export const getTermsToSign = async (req, res, next) => {
       },
     };
 
+    const normalizedEmail = (userEmail || '').toLowerCase().trim();
+    const ownerOr = [{ clientId: userId }];
+    if (normalizedEmail) ownerOr.push({ clientEmail: normalizedEmail });
+
     const ownerFilter = {
-      job: { clientId: userId },
+      NOT: { documentTitle: { startsWith: '[SUPERSEDED]' } },
+      job: { OR: ownerOr },
     };
 
     let term = null;
@@ -113,11 +118,31 @@ export const getTermsToSign = async (req, res, next) => {
 
     let resultTerm = term;
     if (term) {
-      const signedDoc = await prisma.document.findFirst({
+      let signedDoc = await prisma.document.findFirst({
         where: { jobId: term.jobId, type: 'SIGNED_TERMS', visibleToCustomer: true },
-        select: { id: true },
+        select: { id: true, storagePath: true },
         orderBy: { createdAt: 'desc' },
       });
+
+      const docExistsOnDisk = Boolean(
+        signedDoc?.storagePath && fs.existsSync(resolveStoragePath(signedDoc.storagePath))
+      );
+      if (term.signed && (!signedDoc || !docExistsOnDisk)) {
+        try {
+          const regenerated = await generateAndStoreSignedTermsPdf({
+            term,
+            job: term.job,
+            uploadedById: userId || null,
+            customerSupplied: term.customerOrderFieldsJson || {},
+          });
+          if (regenerated?.document?.id) {
+            signedDoc = regenerated.document;
+          }
+        } catch (regenErr) {
+          console.error('[getTermsToSign] Failed to generate missing signed PDF:', regenErr.message);
+        }
+      }
+
       const cleanContent = stripInternalReviewContent(term.content || '');
       const parsedSections = getCustomerSafeSections(parseContractPackSections(cleanContent, term.templateId || ''));
       resultTerm = {
@@ -127,7 +152,7 @@ export const getTermsToSign = async (req, res, next) => {
         requiredConfirmations: REQUIRED_CONFIRMATIONS,
         // Never assume an advanced job stage means Terms are signed; rely strictly on DB term.signed.
         signed: Boolean(term.signed),
-        signedPdfUrl: signedDoc ? buildDocumentDownloadUrl(signedDoc.id) : null,
+        signedPdfUrl: term.signed && signedDoc ? buildDocumentDownloadUrl(signedDoc.id) : null,
         customerFields: {
           customerPhone: term.job?.clientPhone || '',
           correspondenceAddress: term.job?.propertyAddress || '',
@@ -200,7 +225,13 @@ export const executeDigitalSignature = async (req, res, next) => {
       throw ApiError.notFound('Terms agreement not found.');
     }
 
-    const isOwner = Boolean(term.job?.clientId && term.job.clientId === userId);
+    const isOwner = Boolean(
+      (term.job?.clientId && term.job.clientId === userId) ||
+      (userEmail && (
+        (term.clientEmail || '').toLowerCase().trim() === userEmail ||
+        (term.job?.clientEmail || '').toLowerCase().trim() === userEmail
+      ))
+    );
 
     if (!isOwner && !isAdmin) {
       throw ApiError.forbidden('You do not have permission to sign this agreement.');
@@ -212,7 +243,12 @@ export const executeDigitalSignature = async (req, res, next) => {
         customerOrderFields?.specificConcerns ??
         ''
     ).trim();
-
+    const resolvedSecondCustomerName = String(
+      secondCustomerName ?? customerOrderFields?.secondCustomerName ?? ''
+    ).trim();
+    const resolvedCorrespondenceAddress = String(
+      correspondenceAddress ?? customerOrderFields?.correspondenceAddress ?? ''
+    ).trim();
     const resolvedPurchasePrice = String(
       purchasePrice ?? customerOrderFields?.purchasePrice ?? ''
     ).trim();
@@ -223,10 +259,25 @@ export const executeDigitalSignature = async (req, res, next) => {
       vendorAgentDetails ?? customerOrderFields?.vendorAgentDetails ?? ''
     ).trim();
 
+    const missingClientFields = [
+      !resolvedConcerns && 'Specific Property Concerns / Notes for the Surveyor',
+      !resolvedSecondCustomerName && 'Second Client Name',
+      !resolvedCorrespondenceAddress && 'Correspondence Address',
+      !resolvedPurchasePrice && 'Purchase Price',
+      !resolvedPropertyLink && 'Rightmove / Zoopla / Property Link',
+      !resolvedVendorAgent && 'Vendor / Estate Agent Details',
+    ].filter(Boolean);
+
+    if (missingClientFields.length > 0) {
+      throw ApiError.badRequest(
+        `Please complete all mandatory client details before signing: ${missingClientFields.join(', ')}.`
+      );
+    }
+
     const customerSupplied = {
       ...(customerPhone ? { customerPhone: String(customerPhone).trim() } : {}),
-      ...(correspondenceAddress ? { correspondenceAddress: String(correspondenceAddress).trim() } : {}),
-      ...(secondCustomerName ? { secondCustomerName: String(secondCustomerName).trim() } : {}),
+      ...(resolvedCorrespondenceAddress ? { correspondenceAddress: resolvedCorrespondenceAddress } : {}),
+      ...(resolvedSecondCustomerName ? { secondCustomerName: resolvedSecondCustomerName } : {}),
       ...(resolvedConcerns ? { clientConcerns: resolvedConcerns } : {}),
       ...(resolvedPurchasePrice ? { purchasePrice: resolvedPurchasePrice } : {}),
       ...(resolvedPropertyLink ? { propertyLink: resolvedPropertyLink } : {}),
@@ -237,6 +288,28 @@ export const executeDigitalSignature = async (req, res, next) => {
     const signerIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '86.142.19.42';
     const signerUserAgent = req.headers['user-agent'] || 'Chrome Browser (Client Portal)';
     let finalContent = stripInternalReviewContent(String(term?.content || ''));
+    if (customerSupplied.purchasePrice) {
+      const cleanPrice = String(customerSupplied.purchasePrice).replace(/^£/, '').trim();
+      finalContent = finalContent.replace(/(Purchase price\s+)£Not disclosed/gi, `$1£${cleanPrice}`);
+    }
+    if (customerSupplied.propertyLink) {
+      finalContent = finalContent.replace(
+        /(Rightmove\/\s*zoopla\/\s*property details link\s+)N\/A/gi,
+        `$1${customerSupplied.propertyLink}`
+      );
+    }
+    if (customerSupplied.vendorAgentDetails) {
+      finalContent = finalContent.replace(
+        /To be confirmed with agent\/vendor/gi,
+        `Agent: ${customerSupplied.vendorAgentDetails}`
+      );
+    }
+    if (customerSupplied.clientConcerns) {
+      finalContent = finalContent
+        .replace(/e\.g:\s*cracks to brickwork,\s*damp,\s*roof tiles slipping,\s*etc\.?/gi, '')
+        .replace(/Residential property inspection\s*\/\s*valuation/gi, customerSupplied.clientConcerns)
+        .replace(/\n{3,}/g, '\n\n');
+    }
     if (
       customerSupplied.customerPhone ||
       customerSupplied.correspondenceAddress ||
@@ -267,10 +340,29 @@ export const executeDigitalSignature = async (req, res, next) => {
     if (term) {
       const earlyStartBool = Boolean(earlyStartRequested);
       updatedTerm = await prisma.$transaction(async (tx) => {
-        if (term.jobId && (customerSupplied.customerPhone || customerSupplied.clientConcerns)) {
+        if (
+          term.jobId &&
+          (customerSupplied.customerPhone ||
+            customerSupplied.clientConcerns ||
+            customerSupplied.propertyLink ||
+            customerSupplied.vendorAgentDetails ||
+            customerSupplied.purchasePrice)
+        ) {
           const jobPatch = {};
           if (customerSupplied.customerPhone) {
             jobPatch.clientPhone = customerSupplied.customerPhone;
+          }
+          if (customerSupplied.propertyLink && !term.job?.propertyLink) {
+            jobPatch.propertyLink = customerSupplied.propertyLink;
+          }
+          if (customerSupplied.vendorAgentDetails && !term.job?.estateAgentName) {
+            jobPatch.estateAgentName = String(customerSupplied.vendorAgentDetails).slice(0, 191);
+          }
+          if (customerSupplied.purchasePrice && !term.job?.purchasePrice) {
+            const parsedPrice = Number(String(customerSupplied.purchasePrice).replace(/[^0-9.]/g, ''));
+            if (Number.isFinite(parsedPrice) && parsedPrice > 0) {
+              jobPatch.purchasePrice = parsedPrice;
+            }
           }
           if (customerSupplied.clientConcerns) {
             const existingNotes = String(term.job?.specialInstructions || '').trim();
@@ -334,7 +426,10 @@ export const executeDigitalSignature = async (req, res, next) => {
       // Find matching job for user (strictly by clientId) to create/sign a real term
       const matchingJob = await prisma.job.findFirst({
         where: {
-          clientId: userId,
+          OR: [
+            { clientId: userId },
+            ...(userEmail ? [{ clientEmail: userEmail }] : []),
+          ],
         },
         orderBy: { createdAt: 'desc' },
       });
@@ -569,10 +664,19 @@ export const executeDigitalSignature = async (req, res, next) => {
       console.error('[sendTermsSignedEmail] error:', emailErr.message);
     }
 
+    const finalTermPayload = updatedTerm
+      ? {
+          ...updatedTerm,
+          content: stripInternalReviewContent(updatedTerm.content || ''),
+          signedPdfUrl,
+          signedDocumentId,
+        }
+      : { id: termId, signed: true, signedPdfUrl, signedDocumentId };
+
     return ApiResponse.success(
       res,
       {
-        term: updatedTerm || { id: termId, signed: true },
+        term: finalTermPayload,
         signedPdfUrl,
         signedDocumentId,
         emailSent,
@@ -655,6 +759,65 @@ export const requestCancellationWithin14Days = async (req, res, next) => {
     }).catch(() => {});
 
     return ApiResponse.created(res, { changeRequest }, '14-day cancellation request submitted.');
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/customer/terms-to-sign/:id/pdf
+ * Stream the exact stored/generated SIGNED_TERMS PDF for the signed agreement.
+ */
+export const downloadSignedTermsPdf = async (req, res, next) => {
+  try {
+    const rawId = String(req.params.id || '').trim();
+    const numericId = parseInt(rawId, 10);
+    const term = !Number.isNaN(numericId) && numericId > 0
+      ? await prisma.term.findUnique({ where: { id: numericId }, include: { job: true } })
+      : await prisma.term.findFirst({ where: { reference: rawId }, include: { job: true } });
+
+    if (!term) {
+      throw ApiError.notFound('Terms agreement not found.');
+    }
+
+    const userId = req.user?.id;
+    const userEmail = (req.user?.email || '').toLowerCase().trim();
+    const isAdmin = req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN';
+    const isOwner = Boolean(
+      (term.job?.clientId && term.job.clientId === userId) ||
+      (userEmail && (
+        (term.clientEmail || '').toLowerCase().trim() === userEmail ||
+        (term.job?.clientEmail || '').toLowerCase().trim() === userEmail
+      ))
+    );
+    if (!isOwner && !isAdmin) {
+      throw ApiError.forbidden('You do not have permission to download this agreement.');
+    }
+    if (!term.signed) {
+      throw ApiError.badRequest('Terms of Engagement have not been signed yet.');
+    }
+
+    let doc = await prisma.document.findFirst({
+      where: { jobId: term.jobId, type: 'SIGNED_TERMS' },
+      orderBy: { createdAt: 'desc' },
+    });
+    let absPath = doc?.storagePath ? resolveStoragePath(doc.storagePath) : null;
+
+    if (!doc || !absPath || !fs.existsSync(absPath)) {
+      const generated = await generateAndStoreSignedTermsPdf({
+        term,
+        job: term.job,
+        uploadedById: userId || null,
+        customerSupplied: term.customerOrderFieldsJson || {},
+      });
+      doc = generated.document;
+      absPath = resolveStoragePath(doc.storagePath);
+    }
+
+    const downloadName = (doc.originalName || `Signed_Terms_${term.job?.reference || term.reference}.pdf`).replace(/"/g, '');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+    return fs.createReadStream(absPath).pipe(res);
   } catch (error) {
     next(error);
   }

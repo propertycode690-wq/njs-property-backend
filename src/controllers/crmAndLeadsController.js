@@ -435,6 +435,34 @@ export const addCallLog = async (req, res, next) => {
   }
 };
 
+export const updateCallLog = async (req, res, next) => {
+  try {
+    const callId = parseInt(req.params.id, 10);
+    if (Number.isNaN(callId) || callId <= 0) {
+      throw ApiError.badRequest('Invalid call log ID');
+    }
+
+    const summary = String(req.body?.summary || '').trim();
+    if (!summary) {
+      throw ApiError.badRequest('Call note summary cannot be empty');
+    }
+
+    const existing = await prisma.callLog.findUnique({ where: { id: callId } });
+    if (!existing) {
+      throw ApiError.notFound(`Call log #${callId} not found`);
+    }
+
+    const callLog = await prisma.callLog.update({
+      where: { id: callId },
+      data: { summary },
+    });
+
+    return ApiResponse.success(res, { callLog }, 'Call log updated');
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Point 23: Separate Private Internal Note (appears in Activity Timeline, hidden from customer)
 export const addInternalNote = async (req, res, next) => {
   try {
@@ -1185,6 +1213,8 @@ export const getClientFile = async (req, res, next) => {
         clientCompanyName: primaryJob?.clientCompanyName || primaryLead?.clientCompanyName || '',
         clientCompanyNumber: primaryJob?.clientCompanyNumber || primaryLead?.clientCompanyNumber || '',
         clientCompanyAddress: primaryJob?.clientCompanyAddress || primaryLead?.clientCompanyAddress || '',
+        clientHomeAddress: primaryJob?.clientHomeAddress || primaryLead?.clientHomeAddress || '',
+        clientHomePostcode: primaryJob?.clientHomePostcode || primaryLead?.clientHomePostcode || '',
         estateAgentCompanyName:
           primaryJob?.estateAgentCompanyName ||
           primaryJob?.agentCompany?.name ||
@@ -1513,6 +1543,8 @@ export const updateClientDetails = async (req, res, next) => {
       clientCompanyName,
       clientCompanyNumber,
       clientCompanyAddress,
+      clientHomeAddress,
+      clientHomePostcode,
       estateAgentCompanyName,
       agentCompanyName,
       estateAgentName,
@@ -1555,6 +1587,8 @@ export const updateClientDetails = async (req, res, next) => {
     if (clientCompanyNumber !== undefined) leadUpdate.clientCompanyNumber = String(clientCompanyNumber).trim() || null;
     const resolvedAgentCompanyName = estateAgentCompanyName !== undefined ? estateAgentCompanyName : agentCompanyName;
     if (clientCompanyAddress !== undefined) leadUpdate.clientCompanyAddress = String(clientCompanyAddress).trim() || null;
+    if (clientHomeAddress !== undefined) leadUpdate.clientHomeAddress = String(clientHomeAddress).trim() || null;
+    if (clientHomePostcode !== undefined) leadUpdate.clientHomePostcode = String(clientHomePostcode).trim().toUpperCase() || null;
     if (resolvedAgentCompanyName !== undefined) leadUpdate.estateAgentCompanyName = String(resolvedAgentCompanyName).trim() || null;
     if (estateAgentName !== undefined) leadUpdate.estateAgentName = String(estateAgentName).trim() || null;
     if (estateAgentPhone !== undefined) leadUpdate.estateAgentPhone = String(estateAgentPhone).trim() || null;
@@ -1571,6 +1605,8 @@ export const updateClientDetails = async (req, res, next) => {
     if (clientCompanyName !== undefined) jobUpdate.clientCompanyName = String(clientCompanyName).trim() || null;
     if (clientCompanyNumber !== undefined) jobUpdate.clientCompanyNumber = String(clientCompanyNumber).trim() || null;
     if (clientCompanyAddress !== undefined) jobUpdate.clientCompanyAddress = String(clientCompanyAddress).trim() || null;
+    if (clientHomeAddress !== undefined) jobUpdate.clientHomeAddress = String(clientHomeAddress).trim() || null;
+    if (clientHomePostcode !== undefined) jobUpdate.clientHomePostcode = String(clientHomePostcode).trim().toUpperCase() || null;
     if (resolvedAgentCompanyName !== undefined) jobUpdate.estateAgentCompanyName = String(resolvedAgentCompanyName).trim() || null;
     if (estateAgentName !== undefined) jobUpdate.estateAgentName = String(estateAgentName).trim() || null;
     if (estateAgentPhone !== undefined) jobUpdate.estateAgentPhone = String(estateAgentPhone).trim() || null;

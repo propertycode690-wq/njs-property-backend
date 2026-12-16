@@ -12,6 +12,7 @@ import {
   updateLeadStatus,
   deleteLead,
   addCallLog,
+  updateCallLog,
   addInternalNote,
   addComplaint,
   resolveComplaint,
@@ -49,6 +50,7 @@ router.delete('/:id', authorizeOwner, deleteLead);
 router.patch('/:id/status', updateLeadStatus);
 router.patch('/:id/view', markLeadViewed);
 router.post('/call-logs', addCallLog);
+router.patch('/call-logs/:id', updateCallLog);
 router.post('/client-file/notes', addInternalNote);
 router.post('/complaints', addComplaint);
 router.patch('/complaints/:id/resolve', resolveComplaint);
