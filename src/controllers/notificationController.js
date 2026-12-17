@@ -166,16 +166,16 @@ export const getNotifications = async (req, res, next) => {
       for (const p of prefs) {
         const val = p.filtersJson?.value;
         if (p.name === 'notification_dismissed_live_ids' && Array.isArray(val)) {
-          dismissedLiveIds = new Set(val.map(String));
+          for (const idVal of val) dismissedLiveIds.add(String(idVal));
         } else if (p.name === 'notification_read_live_ids' && Array.isArray(val)) {
-          readLiveIds = new Set(val.map(String));
+          for (const idVal of val) readLiveIds.add(String(idVal));
         } else if (p.name === 'notification_read_before' && val) {
           const ts = new Date(val).getTime();
-          if (!isNaN(ts)) readBefore = ts;
+          if (!isNaN(ts)) readBefore = Math.max(readBefore, ts);
         } else if (val) {
           const cat = p.name.replace('notification_cleared_before_', '');
           const ts = new Date(val).getTime();
-          if (!isNaN(ts)) clearedBeforeByCat[cat] = ts;
+          if (!isNaN(ts)) clearedBeforeByCat[cat] = Math.max(clearedBeforeByCat[cat] || 0, ts);
         }
       }
     } catch {
@@ -1035,24 +1035,17 @@ export const markAllAsRead = async (req, res, next) => {
     });
 
     const readPrefKey = 'notification_read_before';
-    const existingReadPref = await prisma.userPreference.findFirst({
+    await prisma.userPreference.deleteMany({
       where: { userId: user.id, scope: 'NOTIFICATIONS', name: readPrefKey },
     });
-    if (existingReadPref) {
-      await prisma.userPreference.update({
-        where: { id: existingReadPref.id },
-        data: { filtersJson: { value: now.toISOString() } },
-      });
-    } else {
-      await prisma.userPreference.create({
-        data: {
-          userId: user.id,
-          scope: 'NOTIFICATIONS',
-          name: readPrefKey,
-          filtersJson: { value: now.toISOString() },
-        },
-      });
-    }
+    await prisma.userPreference.create({
+      data: {
+        userId: user.id,
+        scope: 'NOTIFICATIONS',
+        name: readPrefKey,
+        filtersJson: { value: now.toISOString() },
+      },
+    });
 
     try {
       if (userRole === 'CUSTOMER' || userRole === 'SURVEYOR') {
