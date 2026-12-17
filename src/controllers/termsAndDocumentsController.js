@@ -146,6 +146,7 @@ export const getTermsTemplates = async (req, res, next) => {
         sections: latest?.sectionsJson || null,
         mappedServices,
         missingFields,
+        contentText: rawText,
       };
     });
 
@@ -300,6 +301,63 @@ export const approveTermsTemplate = async (req, res, next) => {
     }).catch(() => {});
 
     return ApiResponse.success(res, { templateVersion: updated }, 'Terms template approved for customer dispatch.');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateTermsTemplateContent = async (req, res, next) => {
+  try {
+    const { templateId } = req.params;
+    const rawContent = typeof req.body?.contentText === 'string' ? req.body.contentText : '';
+    if (!rawContent.trim()) {
+      throw ApiError.badRequest('Template content cannot be empty.');
+    }
+
+    const latest = await prisma.termsTemplateVersion.findFirst({
+      where: { templateId },
+      orderBy: { versionNumber: 'desc' },
+    });
+    const catalogMeta = TERMS_TEMPLATE_CATALOG.find((t) => t.templateId === templateId);
+    if (!latest && !catalogMeta) {
+      throw ApiError.notFound(`Terms template '${templateId}' not found.`);
+    }
+
+    const crypto = await import('crypto');
+    const fileHash = crypto.createHash('sha256').update(rawContent).digest('hex');
+    const nextVersionNumber = (latest?.versionNumber || 0) + 1;
+    const now = new Date();
+
+    const saved = await prisma.termsTemplateVersion.create({
+      data: {
+        templateId,
+        title: (typeof req.body?.title === 'string' && req.body.title.trim()) || latest?.title || catalogMeta?.title || templateId,
+        sourceFileName: latest?.sourceFileName || catalogMeta?.sourceDoc || `${templateId}.md`,
+        sourceFilePath: latest?.sourceFilePath || `db://edited/${templateId}`,
+        fileHash,
+        versionNumber: nextVersionNumber,
+        versionLabel: latest?.versionLabel || catalogMeta?.version || '2026-11',
+        effectiveDate: latest?.effectiveDate || catalogMeta?.effectiveFrom || now.toISOString().slice(0, 10),
+        status: 'APPROVED',
+        contentText: rawContent,
+        sectionsJson: latest?.sectionsJson || null,
+        approvalChecklistJson: latest?.approvalChecklistJson || null,
+        archived: false,
+        approvedById: req.user.id,
+        approvedAt: now,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: req.user.id,
+        action: 'TERMS_TEMPLATE_EDITED',
+        details: `${req.user.email} updated & approved terms template ${templateId} v${saved.versionNumber}`,
+        ipAddress: req.ip || null,
+      },
+    }).catch(() => {});
+
+    return ApiResponse.success(res, { templateVersion: saved }, 'Terms template updated and approved in database.');
   } catch (error) {
     next(error);
   }

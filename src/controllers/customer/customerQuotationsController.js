@@ -467,7 +467,15 @@ export const acceptCustomerQuotation = async (req, res, next) => {
       jobReference: quote.job?.reference || quoteRef,
       amount: `£${totalAmountStr}`,
       summary: `Client accepted quotation ${quoteRef} for ${propertyAddress}. Next: send Terms of Engagement.`,
-      link: '/admin/quotes',
+      link: (() => {
+        const qs = new URLSearchParams();
+        if (recipientEmail) qs.set('email', recipientEmail);
+        if (activeJobId) qs.set('jobId', String(activeJobId));
+        if (quote.leadId) qs.set('leadId', String(quote.leadId));
+        qs.set('tab', 'quotes');
+        const query = qs.toString();
+        return query ? `/admin/client-file?${query}` : '/admin/quotes';
+      })(),
     }, { skipEmail: !combineAcceptAndSign }).catch((err) => {
       console.error('[Admin Quote Accepted Notification error]:', err.message);
     });

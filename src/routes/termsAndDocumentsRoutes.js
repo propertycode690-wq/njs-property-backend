@@ -6,6 +6,7 @@ import {
   updateTemplateChecklist,
   updateJobValuationSchedule,
   approveTermsTemplate,
+  updateTermsTemplateContent,
   downloadOriginalTermsTemplate,
   saveTermsConfig,
   previewTermsAgreement,
@@ -27,6 +28,7 @@ router.get('/metrics', getTermsMetrics);
 router.get('/templates', getTermsTemplates);
 router.patch('/templates/:templateId/checklist', authorizeOwner, updateTemplateChecklist);
 router.post('/templates/:templateId/approve', authorizeOwner, approveTermsTemplate);
+router.patch('/templates/:templateId/content', authorizeOwner, updateTermsTemplateContent);
 router.patch('/jobs/:jobId/valuation-schedule', updateJobValuationSchedule);
 router.get('/templates/:templateId/download', downloadOriginalTermsTemplate);
 router.patch('/config', authorizeOwner, saveTermsConfig);

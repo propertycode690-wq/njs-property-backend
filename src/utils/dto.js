@@ -134,7 +134,19 @@ export const toCustomerInvoiceDTO = (invoice) => {
     createdAt: invoice.createdAt,
     updatedAt: invoice.updatedAt,
   };
-  if (invoice.job) dto.job = toCustomerJobDTO(invoice.job);
+  if (invoice.job) {
+    dto.job = toCustomerJobDTO(invoice.job);
+    if (invoice.job.lead) {
+      dto.job.lead = {
+        clientType: invoice.job.lead.clientType,
+        clientCompanyName: invoice.job.lead.clientCompanyName,
+        clientCompanyAddress: invoice.job.lead.clientCompanyAddress,
+        clientHomeAddress: invoice.job.lead.clientHomeAddress,
+        clientHomePostcode: invoice.job.lead.clientHomePostcode,
+        postcode: invoice.job.lead.postcode,
+      };
+    }
+  }
   return dto;
 };
 

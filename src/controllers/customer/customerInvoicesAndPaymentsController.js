@@ -23,7 +23,19 @@ export const getCustomerInvoices = async (req, res, next) => {
         },
         include: {
           job: {
-            select: CUSTOMER_JOB_SELECT,
+            select: {
+              ...CUSTOMER_JOB_SELECT,
+              lead: {
+                select: {
+                  clientType: true,
+                  clientCompanyName: true,
+                  clientCompanyAddress: true,
+                  clientHomeAddress: true,
+                  clientHomePostcode: true,
+                  postcode: true,
+                },
+              },
+            },
           },
         },
         orderBy: { createdAt: 'desc' },

@@ -14,6 +14,7 @@ import { ensureCustomerUser, generateActivationToken } from '../services/custome
 import { notifyAdmins } from '../services/adminNotificationService.js';
 import { transitionJobStage } from '../utils/jobTransitions.js';
 import { formatClientPartyLabel } from '../utils/clientParty.js';
+import { getBankDetails } from '../utils/bankDetails.js';
 
 /**
  * Superadmin Menu 8: Quotations & Payments (UK 20% VAT, Invoicing & BACS)
@@ -32,10 +33,21 @@ export const getQuotesList = async (req, res, next) => {
             id: true,
             reference: true,
             propertyAddress: true,
+            postcode: true,
             clientName: true,
             clientEmail: true,
             clientPhone: true,
             serviceType: true,
+            lead: {
+              select: {
+                clientType: true,
+                clientCompanyName: true,
+                clientCompanyAddress: true,
+                clientHomeAddress: true,
+                clientHomePostcode: true,
+                postcode: true,
+              },
+            },
           },
         },
         lead: {
@@ -46,7 +58,13 @@ export const getQuotesList = async (req, res, next) => {
             clientEmail: true,
             clientPhone: true,
             propertyAddress: true,
+            postcode: true,
             serviceType: true,
+            clientType: true,
+            clientCompanyName: true,
+            clientCompanyAddress: true,
+            clientHomeAddress: true,
+            clientHomePostcode: true,
             sourceData: {
               select: {
                 lsdEstimate: true,
@@ -74,25 +92,39 @@ export const getInvoicesList = async (req, res, next) => {
     const where = {};
     if (status) where.status = status.toUpperCase();
 
-    const invoices = await prisma.invoice.findMany({
-      where,
-      include: {
-        job: {
-          select: {
-            id: true,
-            reference: true,
-            propertyAddress: true,
-            clientName: true,
-            clientEmail: true,
-            clientPhone: true,
-            serviceType: true,
+    const [invoices, bankDetails] = await Promise.all([
+      prisma.invoice.findMany({
+        where,
+        include: {
+          job: {
+            select: {
+              id: true,
+              reference: true,
+              propertyAddress: true,
+              postcode: true,
+              clientName: true,
+              clientEmail: true,
+              clientPhone: true,
+              serviceType: true,
+              lead: {
+                select: {
+                  clientType: true,
+                  clientCompanyName: true,
+                  clientCompanyAddress: true,
+                  clientHomeAddress: true,
+                  clientHomePostcode: true,
+                  postcode: true,
+                },
+              },
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+      }),
+      getBankDetails(),
+    ]);
 
-    return ApiResponse.success(res, { invoices, total: invoices.length });
+    return ApiResponse.success(res, { invoices, total: invoices.length, bankDetails });
   } catch (error) {
     next(error);
   }

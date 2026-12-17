@@ -1225,6 +1225,12 @@ export const getClientFile = async (req, res, next) => {
         estateAgentName: primaryJob?.estateAgentName || primaryLead?.estateAgentName || '',
         estateAgentPhone: primaryJob?.estateAgentPhone || primaryLead?.estateAgentPhone || '',
         estateAgentEmail: primaryJob?.estateAgentEmail || primaryLead?.estateAgentEmail || '',
+        accessNotes:
+          primaryJob?.accessInstructions ||
+          primaryJob?.keyCollectionDetails ||
+          primaryJob?.clientAccessNote ||
+          primaryLead?.sourceData?.rawPayload?.accessNotes ||
+          '',
         additionalClients: sanitizeAdditionalClients(primaryJob?.additionalClients || primaryLead?.additionalClients || []),
         source: primaryLead?.source || leads[0]?.source || null,
         lsdFee: primaryLead?.lsdFee != null
@@ -1550,6 +1556,8 @@ export const updateClientDetails = async (req, res, next) => {
       estateAgentName,
       estateAgentPhone,
       estateAgentEmail,
+      accessNotes,
+      accessInstructions,
       additionalClients,
       leadId,
       jobId,
@@ -1611,6 +1619,8 @@ export const updateClientDetails = async (req, res, next) => {
     if (estateAgentName !== undefined) jobUpdate.estateAgentName = String(estateAgentName).trim() || null;
     if (estateAgentPhone !== undefined) jobUpdate.estateAgentPhone = String(estateAgentPhone).trim() || null;
     if (estateAgentEmail !== undefined) jobUpdate.estateAgentEmail = String(estateAgentEmail).trim() || null;
+    const resolvedAccessNotes = accessNotes !== undefined ? accessNotes : accessInstructions;
+    if (resolvedAccessNotes !== undefined) jobUpdate.accessInstructions = String(resolvedAccessNotes).trim() || null;
     if (additionalClients !== undefined) jobUpdate.additionalClients = sanitizeAdditionalClients(additionalClients);
 
     const contactUpdate = {};
@@ -1634,6 +1644,26 @@ export const updateClientDetails = async (req, res, next) => {
       }
       if (jobIds.length && Object.keys(jobUpdate).length > 0) {
         await tx.job.updateMany({ where: { id: { in: jobIds } }, data: jobUpdate });
+      }
+      if (resolvedAccessNotes !== undefined && leadIds.length > 0) {
+        const cleanAccessNote = String(resolvedAccessNotes).trim() || null;
+        for (const lId of leadIds) {
+          const existingSd = await tx.leadSourceData.findUnique({ where: { leadId: lId } });
+          const nextRaw = {
+            ...(existingSd?.rawPayload && typeof existingSd.rawPayload === 'object' ? existingSd.rawPayload : {}),
+            accessNotes: cleanAccessNote,
+          };
+          if (existingSd) {
+            await tx.leadSourceData.update({
+              where: { leadId: lId },
+              data: { rawPayload: nextRaw },
+            });
+          } else if (cleanAccessNote) {
+            await tx.leadSourceData.create({
+              data: { leadId: lId, rawPayload: nextRaw },
+            });
+          }
+        }
       }
       if ((contactIds.length || effectiveEmail) && Object.keys(contactUpdate).length > 0) {
         await tx.contact.updateMany({
