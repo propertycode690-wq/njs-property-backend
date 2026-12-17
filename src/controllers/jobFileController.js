@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import PDFDocument from 'pdfkit';
 import { prisma } from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
@@ -670,21 +671,26 @@ async function handlePaymentEmail(req, res, next, isReminder) {
 
     const ref = invoice.bacsReference || job.reference;
     const amountStr = Number(invoice.total).toFixed(2);
+    const subtotalStr = Number(invoice.subtotal || 0).toFixed(2);
+    const vatStr = Number(invoice.vatAmount || 0).toFixed(2);
     const subject = isReminder
-      ? `Payment Reminder: ${job.serviceType} (${job.reference})`
-      : `Payment Request: ${job.serviceType} (${job.reference})`;
+      ? `Invoice Payment Reminder: ${job.serviceType} (${job.reference})`
+      : `Invoice Attached — Please Make Payment: ${job.serviceType} (${job.reference})`;
 
     const html = `
-      ${buildEmailHeader(isReminder ? 'NJS PROPERTY GROUP — PAYMENT REMINDER' : 'NJS PROPERTY GROUP — PAYMENT REQUEST')}
+      ${buildEmailHeader(isReminder ? 'NJS PROPERTY GROUP — INVOICE REMINDER' : 'NJS PROPERTY GROUP — INVOICE & PAYMENT REQUEST')}
       <p>Dear ${job.clientName},</p>
       <p>${
         isReminder
-          ? 'This is a gentle reminder that payment is due for your survey instruction.'
-          : 'Please find your bank transfer details below to complete payment for your survey instruction.'
+          ? 'This is a gentle reminder that payment is due for the attached invoice regarding your survey instruction.'
+          : 'Here is your invoice for your survey instruction. Please arrange payment using the bank transfer details below (a PDF copy is attached).'
       }</p>
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px;margin:16px 0;">
         <p style="margin:4px 0;"><strong>Invoice Number:</strong> ${invoice.invoiceNumber}</p>
-        <p style="margin:4px 0;"><strong>Amount Due:</strong> £${amountStr}</p>
+        <p style="margin:4px 0;"><strong>Property:</strong> ${job.propertyAddress || 'Subject Property'}</p>
+        <p style="margin:4px 0;"><strong>Subtotal:</strong> £${subtotalStr}</p>
+        <p style="margin:4px 0;"><strong>VAT:</strong> £${vatStr}</p>
+        <p style="margin:4px 0;"><strong>Total Due:</strong> £${amountStr}</p>
         <p style="margin:4px 0;"><strong>Payment Reference:</strong> ${ref}</p>
         <p style="margin:4px 0;"><strong>Account Name:</strong> ${settings.bank_account_name || 'NJS Property Group Ltd'}</p>
         <p style="margin:4px 0;"><strong>Sort Code:</strong> ${settings.bank_sort_code || 'Pending confirmation'}</p>
@@ -694,12 +700,50 @@ async function handlePaymentEmail(req, res, next, isReminder) {
       ${buildEmailFooter()}
     `;
 
+    let invoiceAttachment = [];
+    try {
+      const pdfBuffer = await new Promise((resolve, reject) => {
+        const doc = new PDFDocument({ size: 'A4', margin: 50 });
+        const chunks = [];
+        doc.on('data', (c) => chunks.push(c));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
+        doc.on('error', reject);
+        doc.fontSize(18).fillColor('#0B1F4D').text('NJS PROPERTY GROUP LTD', 50, 50);
+        doc.fontSize(9).fillColor('#475569').text('Belmont House, Belmont Road, Uxbridge, UB8 1HE | 0333 305 2777 | info@njspropertygroup.com', 50, 74);
+        doc.fontSize(18).fillColor('#0B1F4D').text('INVOICE', 430, 50, { align: 'right' });
+        doc.moveDown(1.5);
+        doc.fontSize(10).fillColor('#0F172A').text(`Bill To: ${job.clientName || 'Client'}`, 50, 115);
+        doc.text(`Invoice No: ${invoice.invoiceNumber}`, 350, 115, { align: 'right' });
+        doc.text(`Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, 350, 130, { align: 'right' });
+        doc.text(`Property: ${job.propertyAddress || 'Subject Property'} ${job.postcode || ''}`, 50, 145);
+        doc.rect(50, 180, 495, 24).fill('#0B1F4D');
+        doc.fillColor('#FFFFFF').fontSize(10).text('DESCRIPTION', 60, 187).text('AMOUNT', 430, 187, { align: 'right', width: 105 });
+        doc.fillColor('#0F172A').fontSize(10).text(`${job.serviceType || 'RICS Survey'} — Site inspection and survey report`, 60, 218, { width: 350 });
+        doc.text(`£${subtotalStr}`, 430, 218, { align: 'right', width: 105 });
+        doc.text(`Subtotal: £${subtotalStr}`, 350, 270, { align: 'right' });
+        doc.text(`VAT: £${vatStr}`, 350, 286, { align: 'right' });
+        doc.fontSize(12).fillColor('#0B1F4D').text(`TOTAL DUE: £${amountStr}`, 350, 306, { align: 'right' });
+        doc.fontSize(9).fillColor('#334155').text(`PAYMENT BY BANK TRANSFER: ${settings.bank_account_name || 'NJS Property Group Ltd'} | Sort Code: ${settings.bank_sort_code || 'Pending'} | Account: ${settings.bank_account_number || 'Pending'} | Ref: ${ref}`, 50, 360, { width: 495 });
+        doc.end();
+      });
+      invoiceAttachment = [
+        {
+          filename: `NJS-Invoice-${(job.postcode || job.reference || invoice.invoiceNumber).replace(/\s+/g, '-')}.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf',
+        },
+      ];
+    } catch {
+      invoiceAttachment = [];
+    }
+
     const templateKey = isReminder ? 'PAYMENT_REMINDER' : 'PAYMENT_REQUEST';
     const sendRes = await sendViaProvider({
       from: process.env.EMAIL_FROM || 'NJS Property Group <info@njspropertygroup.com>',
       to: job.clientEmail,
       subject,
       html,
+      attachments: invoiceAttachment.length > 0 ? invoiceAttachment : undefined,
       jobId,
       templateKey,
       recipientRole: 'CUSTOMER',

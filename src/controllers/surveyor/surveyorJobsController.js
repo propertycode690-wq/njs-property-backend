@@ -35,6 +35,12 @@ export const getSurveyorJobs = async (req, res, next) => {
           take: 1,
           select: { baseFee: true, totalAmount: true },
         },
+        terms: {
+          where: { NOT: { documentTitle: { startsWith: '[SUPERSEDED]' } } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { customerOrderFieldsJson: true },
+        },
         jobNotes: {
           orderBy: { createdAt: 'desc' },
           take: 20,
@@ -121,6 +127,12 @@ export const getSurveyorJobById = async (req, res, next) => {
           orderBy: { createdAt: 'desc' },
           take: 1,
           select: { baseFee: true, totalAmount: true },
+        },
+        terms: {
+          where: { NOT: { documentTitle: { startsWith: '[SUPERSEDED]' } } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { customerOrderFieldsJson: true },
         },
         jobNotes: {
           orderBy: { createdAt: 'desc' },
