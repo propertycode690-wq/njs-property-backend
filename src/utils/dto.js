@@ -249,7 +249,9 @@ export const toSurveyorJobDTO = (job) => {
     estateAgentPhone: job.estateAgentPhone ?? null,
     estateAgentEmail: job.estateAgentEmail ?? null,
     propertyLink:
-      (Array.isArray(job.terms) && job.terms[0]?.customerOrderFieldsJson?.propertyLink) || null,
+      job.propertyLink ||
+      (Array.isArray(job.terms) && job.terms[0]?.customerOrderFieldsJson?.propertyLink) ||
+      null,
     vendorName: job.vendorName ?? null,
     vendorPhone: job.vendorPhone ?? null,
     accessInstructions: job.accessInstructions ?? null,

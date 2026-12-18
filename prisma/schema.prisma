@@ -149,6 +149,7 @@ model Lead {
   estateAgentName        String?   @db.VarChar(191)
   estateAgentPhone       String?   @db.VarChar(64)
   estateAgentEmail       String?   @db.VarChar(191)
+  propertyLink           String?   @db.Text
   additionalClients    Json?
   status          LeadStatus     @default(NEW)
   companyId       Int?
@@ -320,6 +321,7 @@ model Job {
   clientCompanyAddress    String?          @db.VarChar(255)
   clientHomeAddress       String?          @db.VarChar(255)
   clientHomePostcode      String?          @db.VarChar(32)
+  propertyLink            String?          @db.Text
   additionalClients       Json?
   createdAt               DateTime         @default(now())
   updatedAt               DateTime         @updatedAt

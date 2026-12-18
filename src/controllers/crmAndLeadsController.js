@@ -224,6 +224,7 @@ export const createLead = async (req, res, next) => {
       clientPhone,
       propertyAddress,
       postcode,
+      propertyLink,
       serviceType = 'RICS Level 2 Home Survey',
       propertyType,
       estimatedValue,
@@ -961,6 +962,7 @@ export const getClientFile = async (req, res, next) => {
           signedAt: true,
           templateId: true,
           templateVersion: true,
+          customerOrderFieldsJson: true,
         },
         orderBy: { createdAt: 'desc' },
       },
@@ -1215,6 +1217,11 @@ export const getClientFile = async (req, res, next) => {
         clientCompanyAddress: primaryJob?.clientCompanyAddress || primaryLead?.clientCompanyAddress || '',
         clientHomeAddress: primaryJob?.clientHomeAddress || primaryLead?.clientHomeAddress || '',
         clientHomePostcode: primaryJob?.clientHomePostcode || primaryLead?.clientHomePostcode || '',
+        propertyLink:
+          primaryJob?.propertyLink ||
+          primaryLead?.propertyLink ||
+          primaryJob?.terms?.[0]?.customerOrderFieldsJson?.propertyLink ||
+          '',
         estateAgentCompanyName:
           primaryJob?.estateAgentCompanyName ||
           primaryJob?.agentCompany?.name ||
@@ -1545,6 +1552,7 @@ export const updateClientDetails = async (req, res, next) => {
       phone,
       propertyAddress,
       postcode,
+      propertyLink,
       clientType,
       clientCompanyName,
       clientCompanyNumber,
@@ -1590,6 +1598,7 @@ export const updateClientDetails = async (req, res, next) => {
     if (trimmedNewEmail !== undefined && trimmedNewEmail) leadUpdate.clientEmail = trimmedNewEmail;
     if (trimmedAddress !== undefined) leadUpdate.propertyAddress = trimmedAddress;
     if (trimmedPostcode !== undefined) leadUpdate.postcode = trimmedPostcode || 'N/A';
+    if (propertyLink !== undefined) leadUpdate.propertyLink = String(propertyLink).trim() || null;
     if (clientType !== undefined) leadUpdate.clientType = String(clientType).toUpperCase() === 'COMPANY' ? 'COMPANY' : 'INDIVIDUAL';
     if (clientCompanyName !== undefined) leadUpdate.clientCompanyName = String(clientCompanyName).trim() || null;
     if (clientCompanyNumber !== undefined) leadUpdate.clientCompanyNumber = String(clientCompanyNumber).trim() || null;
@@ -1609,6 +1618,7 @@ export const updateClientDetails = async (req, res, next) => {
     if (trimmedNewEmail !== undefined && trimmedNewEmail) jobUpdate.clientEmail = trimmedNewEmail;
     if (trimmedAddress !== undefined) jobUpdate.propertyAddress = trimmedAddress;
     if (trimmedPostcode !== undefined) jobUpdate.postcode = trimmedPostcode || 'N/A';
+    if (propertyLink !== undefined) jobUpdate.propertyLink = String(propertyLink).trim() || null;
     if (clientType !== undefined) jobUpdate.clientType = String(clientType).toUpperCase() === 'COMPANY' ? 'COMPANY' : 'INDIVIDUAL';
     if (clientCompanyName !== undefined) jobUpdate.clientCompanyName = String(clientCompanyName).trim() || null;
     if (clientCompanyNumber !== undefined) jobUpdate.clientCompanyNumber = String(clientCompanyNumber).trim() || null;

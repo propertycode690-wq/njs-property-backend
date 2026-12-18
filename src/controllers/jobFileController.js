@@ -11,6 +11,35 @@ import {
 import { getActiveEmailProvider, sendViaProvider } from '../services/emailProvider.js';
 import { logActivity, getTimelineForJob } from '../services/activityService.js';
 
+const LOOKUP_CACHE_TTL_MS = 60_000;
+let jobFileLookupsCache = { expiresAt: 0, data: null };
+
+async function getJobFileLookups() {
+  if (jobFileLookupsCache.data && Date.now() < jobFileLookupsCache.expiresAt) {
+    return jobFileLookupsCache.data;
+  }
+  const [companies, surveyors, contacts] = await Promise.all([
+    prisma.company.findMany({
+      where: { status: 'ACTIVE' },
+      select: { id: true, name: true, type: true, branchName: true, contactName: true, contactPhone: true, contactEmail: true },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.user.findMany({
+      where: { role: 'SURVEYOR', status: 'ACTIVE' },
+      select: { id: true, name: true, email: true },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.contact.findMany({
+      select: { id: true, name: true, email: true, phone: true, type: true, companyId: true },
+      orderBy: { name: 'asc' },
+      take: 200,
+    }),
+  ]);
+  const data = { companies, surveyors, contacts };
+  jobFileLookupsCache = { expiresAt: Date.now() + LOOKUP_CACHE_TTL_MS, data };
+  return data;
+}
+
 const inlinePatchSchema = z
   .object({
     clientName: z.string().trim().min(1).max(191).optional(),
@@ -79,96 +108,116 @@ export const getJobFile = async (req, res, next) => {
       throw ApiError.badRequest('Invalid job ID');
     }
 
-    const job = await prisma.job.findUnique({
-      where: { id: jobId },
-      include: {
-        client: { select: { id: true, name: true, email: true, phone: true, status: true } },
-        surveyor: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            surveyorProfile: true,
-          },
-        },
-        company: true,
-        property: true,
-        contact: true,
-        agentCompany: true,
-        agentContact: true,
-        lead: { include: { sourceData: true } },
-        quotes: {
-          where: { deletedAt: null },
-          orderBy: { createdAt: 'desc' },
-        },
-        terms: { orderBy: { createdAt: 'desc' } },
-        invoices: {
-          include: {
-            payments: {
-              include: { recordedBy: { select: { id: true, name: true } } },
-              orderBy: { date: 'desc' },
+    const [
+      coreJob,
+      quotes,
+      terms,
+      invoices,
+      documents,
+      jobNotes,
+      callLogs,
+      complaints,
+      auditTimeline,
+      appointments,
+      reportVersions,
+      conversations,
+      lookups,
+    ] = await Promise.all([
+      prisma.job.findUnique({
+        where: { id: jobId },
+        include: {
+          client: { select: { id: true, name: true, email: true, phone: true, status: true } },
+          surveyor: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              surveyorProfile: true,
             },
-            refunds: { orderBy: { createdAt: 'desc' } },
           },
-          orderBy: { createdAt: 'desc' },
+          company: true,
+          property: true,
+          contact: true,
+          agentCompany: true,
+          agentContact: true,
+          lead: { include: { sourceData: true } },
         },
-        documents: {
-          include: { uploadedBy: { select: { id: true, name: true, role: true } } },
-          orderBy: { createdAt: 'desc' },
-        },
-        jobNotes: {
-          orderBy: { createdAt: 'desc' },
-        },
-        callLogs: { orderBy: { callTime: 'desc' } },
-        complaints: { orderBy: { createdAt: 'desc' } },
-        auditTimeline: {
-          include: { user: { select: { id: true, name: true, role: true } } },
-          orderBy: { createdAt: 'desc' },
-        },
-        appointments: { orderBy: { start: 'desc' } },
-        reportVersions: { orderBy: { version: 'desc' } },
-        conversations: {
-          include: {
-            messages: { orderBy: { createdAt: 'asc' } },
+      }),
+      prisma.quote.findMany({ where: { jobId, deletedAt: null }, orderBy: { createdAt: 'desc' } }),
+      prisma.term.findMany({ where: { jobId }, orderBy: { createdAt: 'desc' } }),
+      prisma.invoice.findMany({
+        where: { jobId },
+        include: {
+          payments: {
+            include: { recordedBy: { select: { id: true, name: true } } },
+            orderBy: { date: 'desc' },
           },
-          orderBy: { lastMessageAt: 'desc' },
+          refunds: { orderBy: { createdAt: 'desc' } },
         },
-      },
-    });
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.document.findMany({
+        where: { jobId },
+        include: { uploadedBy: { select: { id: true, name: true, role: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.jobNote.findMany({ where: { jobId }, orderBy: { createdAt: 'desc' } }),
+      prisma.callLog.findMany({ where: { jobId }, orderBy: { callTime: 'desc' } }),
+      prisma.complaintLog.findMany({ where: { jobId }, orderBy: { createdAt: 'desc' } }),
+      prisma.auditLog.findMany({
+        where: { jobId },
+        include: { user: { select: { id: true, name: true, role: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      prisma.appointment.findMany({ where: { jobId }, orderBy: { start: 'desc' } }),
+      prisma.reportVersion.findMany({ where: { jobId }, orderBy: { version: 'desc' } }),
+      prisma.conversation.findMany({
+        where: { jobId },
+        include: {
+          messages: { orderBy: { createdAt: 'asc' } },
+        },
+        orderBy: { lastMessageAt: 'desc' },
+      }),
+      getJobFileLookups(),
+    ]);
 
-    if (!job) {
+    if (!coreJob) {
       throw ApiError.notFound(`Job #${jobId} not found`);
     }
+
+    const job = {
+      ...coreJob,
+      quotes,
+      terms,
+      invoices,
+      documents,
+      jobNotes,
+      callLogs,
+      complaints,
+      auditTimeline,
+      appointments,
+      reportVersions,
+      conversations,
+    };
 
     if (req.user.role === 'SURVEYOR' && job.surveyorId !== req.user.id) {
       throw ApiError.forbidden('You can only view Job Files assigned to you');
     }
 
-    // P35: Mark linked lead as viewed when an ADMIN opens the Job File
+    // P35: Mark linked lead as viewed when an ADMIN opens the Job File (non-blocking)
     if (req.user.role === 'ADMIN' && job.leadId && job.lead && !job.lead.viewedAt) {
-      await prisma.lead.update({
-        where: { id: job.leadId },
-        data: { viewedAt: new Date(), viewedById: req.user.id },
-      });
+      prisma.lead
+        .update({
+          where: { id: job.leadId },
+          data: { viewedAt: new Date(), viewedById: req.user.id },
+        })
+        .catch(() => {});
     }
 
-    const [companies, surveyors, contacts, emails] = await Promise.all([
-      prisma.company.findMany({
-        where: { status: 'ACTIVE' },
-        select: { id: true, name: true, type: true, branchName: true, contactName: true, contactPhone: true, contactEmail: true },
-        orderBy: { name: 'asc' },
-      }),
-      prisma.user.findMany({
-        where: { role: 'SURVEYOR', status: 'ACTIVE' },
-        select: { id: true, name: true, email: true },
-        orderBy: { name: 'asc' },
-      }),
-      prisma.contact.findMany({
-        select: { id: true, name: true, email: true, phone: true, type: true, companyId: true },
-        orderBy: { name: 'asc' },
-        take: 200,
-      }),
+    const { companies, surveyors, contacts } = lookups;
+    const [emails, activityTimeline] = await Promise.all([
       prisma.emailLog.findMany({
         where: {
           OR: [
@@ -178,14 +227,12 @@ export const getJobFile = async (req, res, next) => {
           ],
         },
         orderBy: { sentAt: 'desc' },
-        take: 100,
+        take: 50,
       }),
-    ]);
-
-    const activityTimeline =
       req.user.role === 'ADMIN'
-        ? await getTimelineForJob({ jobId, leadId: job.leadId })
-        : undefined;
+        ? getTimelineForJob({ jobId, leadId: job.leadId })
+        : Promise.resolve(undefined),
+    ]);
 
     const activeProvider = getActiveEmailProvider();
     return ApiResponse.success(res, {

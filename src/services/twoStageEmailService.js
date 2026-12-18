@@ -1090,7 +1090,15 @@ export async function renderStage2QuoteEmail({
 
   const subject = renderTemplateStrict(tpl.subject, vars);
 
-  const isAlreadyValuation = safeService.toLowerCase().includes('valuation');
+  const serviceLower = safeService.toLowerCase();
+  const isAlreadyValuation = serviceLower.includes('valuation');
+  const isUpsellExcludedService =
+    serviceLower.includes('defect') ||
+    serviceLower.includes('expert witness') ||
+    serviceLower.includes('expert-witness') ||
+    serviceLower.includes('expert_witness') ||
+    serviceLower.includes('part 35') ||
+    serviceLower.includes('cpr');
   const attachments = await loadServiceAttachmentsAsync(safeService).catch(() => []);
   const sampleAttachmentNote =
     attachments.length > 0
@@ -1107,7 +1115,7 @@ export async function renderStage2QuoteEmail({
       ? `<p style="margin:8px 0 0;font-size:11px;color:#64748b;">Reference: Initial Local Surveyors Direct (LSD ESTIMATE) guide figure was ${escapeHtml(String(lsdEstimate))}.</p>`
       : '';
 
-  const combinedUpsellHtml = !isAlreadyValuation
+  const combinedUpsellHtml = !isAlreadyValuation && !isUpsellExcludedService
     ? `
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;margin:16px 0;font-size:13px;color:#334155;">
         <strong>Need a formal Market Valuation too?</strong> We can provide a combined <strong>${escapeHtml(safeService)}</strong> and <strong>RICS Red Book Valuation</strong> for <strong>£${combinedTotal.toFixed(2)}</strong>.
