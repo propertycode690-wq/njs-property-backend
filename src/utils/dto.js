@@ -74,7 +74,7 @@ export const toCustomerSurveyorDTO = (surveyor) => {
   return {
     name: surveyor.name,
     accreditation,
-    verifiedCredential: `${accreditation} Chartered Surveyor`,
+    verifiedCredential: `${accreditation} Surveyor`,
   };
 };
 

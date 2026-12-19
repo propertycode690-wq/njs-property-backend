@@ -21,7 +21,7 @@ export function renderWelcomeHeaderHtml(companyName = 'NJS Property Group', head
         ${escapeHtml(companyName)}${heading ? ` &mdash; ${escapeHtml(heading)}` : ''}
       </div>
       <div style="color: #bfdbfe; font-size: 11px; font-weight: 600; margin-top: 2px;">
-        RICS Regulated Chartered Surveyors &bull; Independent Property Specialists
+        RICS Regulated Surveyors &bull; Independent Property Specialists
       </div>
     </div>
   `;
@@ -48,7 +48,7 @@ export function renderActivationBlockHtml({ isActive = false, activationUrl = ''
     const safeUrl = escapeHtml(targetUrl);
     return `
     <div style="text-align: center; margin: 24px 0;">
-      <a href="${safeUrl}" style="background: #0B1F4D; color: #ffffff; padding: 13px 30px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13.5px; letter-spacing: 0.4px; text-transform: uppercase;">LOGIN TO BOOK NOW</a>
+      <a href="${safeUrl}" style="background: #0B1F4D; color: #ffffff; padding: 13px 30px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13.5px; letter-spacing: 0.4px; text-transform: uppercase;">ACCESS CLIENT PORTAL</a>
     </div>
   `;
   }

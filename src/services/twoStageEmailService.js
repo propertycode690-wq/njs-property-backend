@@ -29,11 +29,11 @@ export const PROTECTED_ATTACHMENTS_DIR = path.join(STORAGE_ROOT, 'email-attachme
 export const BUNDLED_SAMPLE_REPORTS_DIR = path.resolve(__dirname, '../../assets/sample-reports');
 
 const BUNDLED_SAMPLE_REPORT_MAP = {
-  'level-2': { file: 'level-2-sample-report.pdf', originalName: 'NJS_Level_2_Sample_Report.pdf' },
-  'level-3': { file: 'level-3-sample-report.pdf', originalName: 'NJS_Level_3_Sample_Report.pdf' },
-  damp: { file: 'damp-survey-sample-report.pdf', originalName: 'NJS_Damp_Survey_Sample_Report.pdf' },
-  defect: { file: 'defect-report-sample-report.pdf', originalName: 'NJS_Defect_Report_Sample_Report.pdf' },
-  snagging: { file: 'snagging-survey-sample-report.pdf', originalName: 'NJS_Snagging_Survey_Sample_Report.pdf' },
+  'level-2': { file: 'level-2-sample-report.pdf', originalName: 'NJS Level 2 Sample Report.pdf' },
+  'level-3': { file: 'level-3-sample-report.pdf', originalName: 'NJS Level 3 Sample Report.pdf' },
+  damp: { file: 'damp-survey-sample-report.pdf', originalName: 'NJS Damp Survey Sample Report.pdf' },
+  defect: { file: 'defect-report-sample-report.pdf', originalName: 'NJS Defect Report Sample Report.pdf' },
+  snagging: { file: 'snagging-survey-sample-report.pdf', originalName: 'NJS Snagging Survey Sample Report.pdf' },
 };
 
 const loadWelcomeHtmlFile = (filename) => {

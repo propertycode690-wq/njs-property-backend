@@ -54,7 +54,7 @@ async function seedDefaultNotificationsForRole(user) {
       {
         role: 'ADMIN',
         title: 'Survey Report Uploaded',
-        desc: 'Assigned Chartered Surveyor uploaded preliminary defect schedule',
+        desc: 'Assigned Surveyor uploaded preliminary defect schedule',
         type: 'report',
         read: true,
       },
@@ -583,7 +583,13 @@ export const getNotifications = async (req, res, next) => {
               createdAt: timestamp,
               read: false,
               type: 'report',
-              link: '/admin/reports',
+              link: buildClientFileLink({
+                email: j.clientEmail,
+                leadId: j.leadId,
+                jobId: j.id,
+                tab: 'docs',
+                fallback: '/admin/reports',
+              }),
             });
           } else if (j.reportGeneratedAt || j.reportPdfUrl) {
             dynamicNotifs.push({
@@ -594,7 +600,13 @@ export const getNotifications = async (req, res, next) => {
               createdAt: timestamp,
               read: false,
               type: 'report',
-              link: '/admin/reports',
+              link: buildClientFileLink({
+                email: j.clientEmail,
+                leadId: j.leadId,
+                jobId: j.id,
+                tab: 'docs',
+                fallback: '/admin/reports',
+              }),
             });
           } else if (j.inspectionDate) {
             dynamicNotifs.push({
@@ -605,7 +617,13 @@ export const getNotifications = async (req, res, next) => {
               createdAt: timestamp,
               read: false,
               type: 'booking',
-              link: '/admin/jobs',
+              link: buildClientFileLink({
+                email: j.clientEmail,
+                leadId: j.leadId,
+                jobId: j.id,
+                tab: 'overview',
+                fallback: '/admin/jobs',
+              }),
             });
           } else if (j.surveyorId) {
             dynamicNotifs.push({
@@ -616,7 +634,13 @@ export const getNotifications = async (req, res, next) => {
               createdAt: timestamp,
               read: false,
               type: 'booking',
-              link: '/admin/jobs',
+              link: buildClientFileLink({
+                email: j.clientEmail,
+                leadId: j.leadId,
+                jobId: j.id,
+                tab: 'overview',
+                fallback: '/admin/jobs',
+              }),
             });
           }
         }
@@ -746,7 +770,7 @@ export const getNotifications = async (req, res, next) => {
           } else if (j.surveyorId) {
             dynamicNotifs.push({
               id: `live-job-surv-${j.id}`,
-              title: `👨‍💼 Chartered Surveyor Allocated`,
+              title: `👨‍💼 Surveyor Allocated`,
               desc: `An accredited RICS surveyor has been assigned to your survey at ${j.propertyAddress}.`,
               time: timeStr,
               createdAt: timestamp,

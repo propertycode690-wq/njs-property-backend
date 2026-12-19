@@ -317,7 +317,7 @@ export const renderTermsFromTemplate = async ({
   const correspondenceAddress = (customerSupplied.correspondenceAddress || propertyAddress).trim();
   const jobRef = job?.reference || 'NJS-PENDING';
   const resolvedService = serviceType || job?.serviceType || tmpl.title;
-  const resolvedSurveyor = surveyorName || job?.surveyor?.name || 'Assigned Chartered Surveyor';
+  const resolvedSurveyor = surveyorName || job?.surveyor?.name || 'Assigned Surveyor';
   const totalAmount = quote?.totalAmount ?? job?.quotes?.[0]?.totalAmount ?? null;
   const feeNumericStr =
     totalAmount !== null && totalAmount !== undefined

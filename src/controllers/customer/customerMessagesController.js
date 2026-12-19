@@ -941,7 +941,7 @@ export const sendCustomerMessage = async (req, res, next) => {
         sendAdminReplyToClientNotificationEmail({
           to: recipientUser.email,
           clientName: recipientUser.name,
-          adminSenderName: req.user.name || 'NJS Operations Desk',
+          adminSenderName: 'NJS Property Group',
           messageSnippet: content.trim(),
         }).catch((err) =>
           console.error('[sendAdminReplyToClientNotificationEmail] error:', err.message)
@@ -953,7 +953,7 @@ export const sendCustomerMessage = async (req, res, next) => {
             data: {
               userId: recipientUser.id,
               role: recipientUser.role,
-              title: `💬 New Message from ${req.user.name || 'NJS Operations Desk'}`,
+              title: '💬 New Message from NJS Property Group',
               desc:
                 content.trim().length > 140
                   ? `${content.trim().slice(0, 140)}...`

@@ -95,7 +95,7 @@ export const EMAIL_EVENTS = {
     recipientRole: 'CUSTOMER',
     subject: (ctx) => `Site Inspection Completed (${ctx.reference}) — NJS Property Group`,
     body: (ctx) =>
-      `<p>Dear ${escapeHtml(ctx.clientName)},</p><p>Our chartered surveyor has completed the physical inspection at <strong>${escapeHtml(ctx.propertyAddress)}</strong>.</p>`,
+      `<p>Dear ${escapeHtml(ctx.clientName)},</p><p>Our surveyor has completed the physical inspection at <strong>${escapeHtml(ctx.propertyAddress)}</strong>.</p>`,
   },
   REPORT_BEING_PREPARED: {
     key: 'REPORT_BEING_PREPARED',

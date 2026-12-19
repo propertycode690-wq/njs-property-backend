@@ -403,16 +403,19 @@ export const updateLeadStatus = async (req, res, next) => {
 // Client Requirement #1: Call Notes
 export const addCallLog = async (req, res, next) => {
   try {
-    const { leadId, jobId, callerName, summary, durationMinutes } = req.body;
+    const { leadId, jobId, callerName, summary, durationMinutes, direction } = req.body;
 
     if (!summary || !callerName) {
       throw ApiError.badRequest('Caller name and call summary are required');
     }
 
+    const resolvedDirection = String(direction || '').trim().toLowerCase() === 'outbound' ? 'Outbound' : 'Inbound';
+
     const callLog = await prisma.callLog.create({
       data: {
         leadId: leadId ? parseInt(leadId) : null,
         jobId: jobId ? parseInt(jobId) : null,
+        direction: resolvedDirection,
         callerName,
         summary,
         durationMinutes: durationMinutes ? parseInt(durationMinutes) : null,
@@ -426,7 +429,7 @@ export const addCallLog = async (req, res, next) => {
       actorType: 'ADMIN',
       actorId: req.user?.id || null,
       type: 'CALL_LOGGED',
-      title: 'Telephone Call Logged',
+      title: `${resolvedDirection} Call Logged`,
       summary: `${summary} (by ${req.user?.name || 'Staff'})`,
     }).catch(() => { });
 
@@ -453,9 +456,14 @@ export const updateCallLog = async (req, res, next) => {
       throw ApiError.notFound(`Call log #${callId} not found`);
     }
 
+    const updatePayload = { summary };
+    if (req.body?.direction !== undefined) {
+      updatePayload.direction = String(req.body.direction || '').trim().toLowerCase() === 'outbound' ? 'Outbound' : 'Inbound';
+    }
+
     const callLog = await prisma.callLog.update({
       where: { id: callId },
-      data: { summary },
+      data: updatePayload,
     });
 
     return ApiResponse.success(res, { callLog }, 'Call log updated');
@@ -867,6 +875,79 @@ export const importLsdAdmin = async (req, res, next) => {
   }
 };
 
+export const updateLeadSurveyType = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { serviceType, sendWelcomeEmail = false } = req.body || {};
+    const cleanServiceType = String(serviceType || '').trim();
+    if (!cleanServiceType) {
+      throw ApiError.badRequest('serviceType is required.');
+    }
+
+    const numId = parseInt(id, 10);
+    const where = !isNaN(numId) && String(numId) === String(id)
+      ? { OR: [{ id: numId }, { reference: String(id) }] }
+      : { reference: String(id) };
+
+    const targetLead = await prisma.lead.findFirst({ where });
+    if (!targetLead) {
+      throw ApiError.notFound(`Lead not found: ${id}`);
+    }
+
+    const updatedLead = await prisma.$transaction(async (tx) => {
+      const nextLead = await tx.lead.update({
+        where: { id: targetLead.id },
+        data: { serviceType: cleanServiceType },
+      });
+
+      await tx.job.updateMany({
+        where: {
+          leadId: targetLead.id,
+          stage: { not: 'COMPLETE' },
+        },
+        data: { serviceType: cleanServiceType },
+      });
+
+      return nextLead;
+    });
+
+    await logActivity({
+      leadId: updatedLead.id,
+      type: 'LEAD_SERVICE_UPDATED',
+      actorType: 'ADMIN',
+      actorId: req.user?.id || null,
+      summary: `Survey type updated from "${targetLead.serviceType}" to "${cleanServiceType}"`,
+      metadata: {
+        previousServiceType: targetLead.serviceType,
+        serviceType: cleanServiceType,
+        sendWelcomeEmail: Boolean(sendWelcomeEmail),
+      },
+    }).catch(() => {});
+
+    let welcomeEmailSent = false;
+    let welcomeEmailError = null;
+    if (sendWelcomeEmail === true) {
+      try {
+        const emailRes = await sendStage1WelcomeEmail({ lead: updatedLead, force: true });
+        welcomeEmailSent = Boolean(emailRes?.success);
+        welcomeEmailError = emailRes?.error || emailRes?.reason || null;
+      } catch (emailErr) {
+        welcomeEmailError = emailErr?.message || 'Failed to resend welcome email';
+      }
+    }
+
+    return ApiResponse.success(
+      res,
+      { lead: updatedLead, welcomeEmailSent, welcomeEmailError },
+      welcomeEmailSent
+        ? `Survey type updated to ${cleanServiceType} and Welcome Email resent.`
+        : `Survey type updated to ${cleanServiceType}.`
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const deleteLead = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -1217,6 +1298,13 @@ export const getClientFile = async (req, res, next) => {
         clientCompanyAddress: primaryJob?.clientCompanyAddress || primaryLead?.clientCompanyAddress || '',
         clientHomeAddress: primaryJob?.clientHomeAddress || primaryLead?.clientHomeAddress || '',
         clientHomePostcode: primaryJob?.clientHomePostcode || primaryLead?.clientHomePostcode || '',
+        propertyValue: primaryLead?.estimatedValue ?? (primaryLead?.sourceData?.estimatedPrice != null ? Number(primaryLead.sourceData.estimatedPrice) : null),
+        tenure: primaryJob?.tenure || primaryLead?.tenure || primaryLead?.sourceData?.freeholdLeasehold || '',
+        listedBuilding: primaryJob?.listedBuilding || primaryLead?.listedBuilding || '',
+        propertySize: primaryJob?.propertySize || primaryLead?.propertySize || '',
+        propertyType: primaryLead?.propertyType || '',
+        bedrooms: primaryJob?.bedrooms ?? primaryLead?.bedrooms ?? primaryLead?.sourceData?.bedrooms ?? null,
+        serviceType: primaryJob?.serviceType || primaryLead?.serviceType || '',
         propertyLink:
           primaryJob?.propertyLink ||
           primaryLead?.propertyLink ||
@@ -1553,6 +1641,14 @@ export const updateClientDetails = async (req, res, next) => {
       propertyAddress,
       postcode,
       propertyLink,
+      estimatedValue,
+      propertyValue,
+      tenure,
+      listedBuilding,
+      propertySize,
+      propertyType,
+      bedrooms,
+      serviceType,
       clientType,
       clientCompanyName,
       clientCompanyNumber,
@@ -1599,6 +1695,37 @@ export const updateClientDetails = async (req, res, next) => {
     if (trimmedAddress !== undefined) leadUpdate.propertyAddress = trimmedAddress;
     if (trimmedPostcode !== undefined) leadUpdate.postcode = trimmedPostcode || 'N/A';
     if (propertyLink !== undefined) leadUpdate.propertyLink = String(propertyLink).trim() || null;
+    if (tenure !== undefined) leadUpdate.tenure = String(tenure).trim() || null;
+    if (listedBuilding !== undefined) leadUpdate.listedBuilding = String(listedBuilding).trim() || null;
+    if (propertySize !== undefined) leadUpdate.propertySize = String(propertySize).trim() || null;
+    if (propertyType !== undefined) leadUpdate.propertyType = String(propertyType).trim() || null;
+    if (serviceType !== undefined && String(serviceType).trim()) {
+      leadUpdate.serviceType = String(serviceType).trim();
+      if (!leadUpdate.serviceType.toLowerCase().includes('needs review')) {
+        leadUpdate.needsReview = false;
+      }
+    }
+    if (bedrooms !== undefined) {
+      const bStr = String(bedrooms ?? '').trim();
+      if (!bStr) {
+        leadUpdate.bedrooms = null;
+      } else {
+        const bNum = parseInt(bStr, 10);
+        if (!Number.isNaN(bNum) && bNum >= 0) leadUpdate.bedrooms = bNum;
+      }
+    }
+    const rawEstimatedValue = estimatedValue !== undefined ? estimatedValue : propertyValue;
+    if (rawEstimatedValue !== undefined) {
+      const cleanedVal = String(rawEstimatedValue ?? '').replace(/[£,\s]/g, '').trim();
+      if (!cleanedVal) {
+        leadUpdate.estimatedValue = null;
+      } else {
+        const parsedVal = Number(cleanedVal);
+        if (!Number.isNaN(parsedVal) && parsedVal >= 0) {
+          leadUpdate.estimatedValue = parsedVal;
+        }
+      }
+    }
     if (clientType !== undefined) leadUpdate.clientType = String(clientType).toUpperCase() === 'COMPANY' ? 'COMPANY' : 'INDIVIDUAL';
     if (clientCompanyName !== undefined) leadUpdate.clientCompanyName = String(clientCompanyName).trim() || null;
     if (clientCompanyNumber !== undefined) leadUpdate.clientCompanyNumber = String(clientCompanyNumber).trim() || null;
@@ -1619,6 +1746,21 @@ export const updateClientDetails = async (req, res, next) => {
     if (trimmedAddress !== undefined) jobUpdate.propertyAddress = trimmedAddress;
     if (trimmedPostcode !== undefined) jobUpdate.postcode = trimmedPostcode || 'N/A';
     if (propertyLink !== undefined) jobUpdate.propertyLink = String(propertyLink).trim() || null;
+    if (tenure !== undefined) jobUpdate.tenure = String(tenure).trim() || null;
+    if (listedBuilding !== undefined) jobUpdate.listedBuilding = String(listedBuilding).trim() || null;
+    if (propertySize !== undefined) jobUpdate.propertySize = String(propertySize).trim() || null;
+    if (serviceType !== undefined && String(serviceType).trim()) {
+      jobUpdate.serviceType = String(serviceType).trim();
+    }
+    if (bedrooms !== undefined) {
+      const bStr = String(bedrooms ?? '').trim();
+      if (!bStr) {
+        jobUpdate.bedrooms = null;
+      } else {
+        const bNum = parseInt(bStr, 10);
+        if (!Number.isNaN(bNum) && bNum >= 0) jobUpdate.bedrooms = bNum;
+      }
+    }
     if (clientType !== undefined) jobUpdate.clientType = String(clientType).toUpperCase() === 'COMPANY' ? 'COMPANY' : 'INDIVIDUAL';
     if (clientCompanyName !== undefined) jobUpdate.clientCompanyName = String(clientCompanyName).trim() || null;
     if (clientCompanyNumber !== undefined) jobUpdate.clientCompanyNumber = String(clientCompanyNumber).trim() || null;
@@ -1654,26 +1796,6 @@ export const updateClientDetails = async (req, res, next) => {
       }
       if (jobIds.length && Object.keys(jobUpdate).length > 0) {
         await tx.job.updateMany({ where: { id: { in: jobIds } }, data: jobUpdate });
-      }
-      if (resolvedAccessNotes !== undefined && leadIds.length > 0) {
-        const cleanAccessNote = String(resolvedAccessNotes).trim() || null;
-        for (const lId of leadIds) {
-          const existingSd = await tx.leadSourceData.findUnique({ where: { leadId: lId } });
-          const nextRaw = {
-            ...(existingSd?.rawPayload && typeof existingSd.rawPayload === 'object' ? existingSd.rawPayload : {}),
-            accessNotes: cleanAccessNote,
-          };
-          if (existingSd) {
-            await tx.leadSourceData.update({
-              where: { leadId: lId },
-              data: { rawPayload: nextRaw },
-            });
-          } else if (cleanAccessNote) {
-            await tx.leadSourceData.create({
-              data: { leadId: lId, rawPayload: nextRaw },
-            });
-          }
-        }
       }
       if ((contactIds.length || effectiveEmail) && Object.keys(contactUpdate).length > 0) {
         await tx.contact.updateMany({

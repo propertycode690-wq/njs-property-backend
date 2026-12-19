@@ -453,7 +453,7 @@ export const updateJobStage = async (req, res, next) => {
             notifType = 'report';
           } else if (targetStage === 'DRAFTING') {
             notifTitle = '📝 Survey Report Drafting Started';
-            notifDesc = `Your Chartered Surveyor is now compiling your official RICS survey report for ${job.propertyAddress || 'your property'}.`;
+            notifDesc = `Your Surveyor is now compiling your official RICS survey report for ${job.propertyAddress || 'your property'}.`;
             notifType = 'report';
           }
 
@@ -504,7 +504,7 @@ export const updateJobStage = async (req, res, next) => {
             jobRef: job.reference || updated.reference,
             propertyAddress: job.propertyAddress || updated.propertyAddress || 'Subject Property',
             surveyType: job.serviceType || updated.serviceType || 'RICS Level 2 Home Survey',
-            surveyorName: surveyorUser?.name || req.user?.name || 'Assigned Chartered Surveyor',
+            surveyorName: surveyorUser?.name || 'Assigned Surveyor',
             jobId: job.id,
           });
           stageEmailSent = Boolean(emailRes?.success);
@@ -690,7 +690,7 @@ export const assignSurveyor = async (req, res, next) => {
           surveyType: job.serviceType || 'RICS Level 2 Home Survey',
           inspectionDate: job.inspectionDate || inspectionDate,
           inspectionTime: job.inspectionTime || inspectionTime,
-          surveyorName: job.surveyor?.name || 'RICS Chartered Surveyor',
+          surveyorName: job.surveyor?.name || 'RICS Surveyor',
         });
         assignEmailSent = Boolean(emailRes?.success);
         assignEmailError = emailRes?.error || null;
@@ -909,7 +909,7 @@ export const rescheduleSurveyJob = async (req, res, next) => {
             surveyType: updated.serviceType || 'RICS Level 2 Home Survey',
             inspectionDate: updated.inspectionDate,
             inspectionTime: updated.inspectionTime,
-            surveyorName: updated.surveyor?.name || 'RICS Chartered Surveyor',
+            surveyorName: updated.surveyor?.name || 'RICS Surveyor',
             surveyorPhone: updated.surveyor?.phone,
           });
           rescheduleEmailSent = Boolean(emailRes?.success);
@@ -1145,7 +1145,7 @@ export const confirmInspectionWentAhead = async (req, res, next) => {
         jobRef: job.reference,
         propertyAddress: job.propertyAddress || 'Subject Property',
         surveyType: job.serviceType || 'RICS Property Survey',
-        surveyorName: job.surveyor?.name || 'Assigned Chartered Surveyor',
+        surveyorName: job.surveyor?.name || 'Assigned Surveyor',
         jobId: job.id,
       }).catch((e) => ({ success: false, error: e.message }));
       emailSent = Boolean(emailRes?.success);

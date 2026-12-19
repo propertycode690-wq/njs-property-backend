@@ -318,7 +318,7 @@ export const rescheduleAppointment = async (req, res, next) => {
           surveyType: jobInfo.serviceType || 'RICS Property Survey',
           inspectionDate: formatLondonDate(startDt),
           inspectionTime: timeRange,
-          surveyorName: srvInfo?.name || 'RICS Chartered Surveyor',
+          surveyorName: srvInfo?.name || 'RICS Surveyor',
         }).catch(() => {});
       }
       if (jobInfo?.clientId) {

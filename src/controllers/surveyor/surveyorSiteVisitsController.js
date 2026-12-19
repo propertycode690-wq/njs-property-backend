@@ -167,7 +167,7 @@ export const completeSiteVisit = async (req, res, next) => {
           jobRef: job.reference,
           propertyAddress: job.propertyAddress,
           surveyType: job.serviceType,
-          surveyorName: req.user.name || 'Assigned Chartered Surveyor',
+          surveyorName: req.user.name || 'Assigned Surveyor',
           jobId: job.id,
         });
       }

@@ -10,6 +10,7 @@ import {
   updateClientDetails,
   createLead,
   updateLeadStatus,
+  updateLeadSurveyType,
   deleteLead,
   addCallLog,
   updateCallLog,
@@ -48,6 +49,7 @@ router.get('/lsd/webhook-logs', getLsdWebhookLogs);
 router.post('/lsd/webhook-logs/:id/reprocess', reprocessLsdWebhookLog);
 router.delete('/:id', authorizeOwner, deleteLead);
 router.patch('/:id/status', updateLeadStatus);
+router.patch('/:id/service-type', updateLeadSurveyType);
 router.patch('/:id/view', markLeadViewed);
 router.post('/call-logs', addCallLog);
 router.patch('/call-logs/:id', updateCallLog);

@@ -173,7 +173,7 @@ export const getSurveyTracking = async (req, res, next) => {
       nextStep = {
         key: 'QA_IN_PROGRESS',
         title: 'Quality Assurance Review',
-        description: 'Your survey report is under peer audit by our Lead Chartered Surveyor for final quality signoff.',
+        description: 'Your survey report is under peer audit by our Lead Surveyor for final quality signoff.',
         actionText: 'Track Progress',
         actionLink: '/customer/track-my-survey',
         stage: 'QA_REVIEW',
@@ -182,7 +182,7 @@ export const getSurveyTracking = async (req, res, next) => {
       nextStep = {
         key: 'REPORT_IN_PROGRESS',
         title: 'Report Drafting Underway',
-        description: 'Your chartered surveyor is drafting your official RICS survey report and photographic defect notes.',
+        description: 'Your surveyor is drafting your official RICS survey report and photographic defect notes.',
         actionText: 'Track Progress',
         actionLink: '/customer/track-my-survey',
         stage: 'DRAFTING',

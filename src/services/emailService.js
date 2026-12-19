@@ -273,7 +273,7 @@ export const sendWebsiteEnquiryNotificationEmail = async ({
         
         <div style="padding: 28px; color: #1e293b; font-size: 14px; line-height: 1.6;">
           <h2 style="color: #0B1F4D; font-size: 18px; margin-top: 0;">Dear ${escapeHtml(formattedCustomerName)},</h2>
-          <p>Thank you for requesting a survey quote with NJS Property Group. We have successfully logged your enquiry and our chartered surveying team has begun assessment.</p>
+          <p>Thank you for requesting a survey quote with NJS Property Group. We have successfully logged your enquiry and our surveying team has begun assessment.</p>
           
           <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 20px 0;">
             <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
@@ -462,7 +462,7 @@ export const sendInvoiceReceiptEmail = async ({
             </tr>
           </table>
         </div>
-        <p style="font-size: 13px; color: #334155;"><strong>Payment received. Next: choose your inspection date</strong> to allocate your chartered surveyor and schedule on-site attendance. You can also download your ${isVatReg ? 'official HMRC 20% VAT receipt' : 'official payment receipt'} directly from your Customer Portal.</p>
+        <p style="font-size: 13px; color: #334155;"><strong>Payment received. Next: choose your inspection date</strong> to allocate your surveyor and schedule on-site attendance. You can also download your ${isVatReg ? 'official HMRC 20% VAT receipt' : 'official payment receipt'} directly from your Customer Portal.</p>
         <div style="text-align: center; margin: 24px 0;">
           <a href="${getFrontendBaseUrl()}/customer/my-bookings" style="background: #0B1F4D; color: #ffffff; padding: 12px 26px; border-radius: 10px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13px;">Choose Inspection Date &rarr;</a>
         </div>
@@ -551,7 +551,7 @@ export const sendQuoteAcceptedEmail = async ({
   const subject = `Survey Quotation Accepted (Ref: ${quoteRef}) — NJS Property Group`;
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(11, 31, 77, 0.06);">
-      ${buildEmailHeader('NJS PROPERTY GROUP — QUOTATION ACCEPTED', 'RICS Chartered Surveying Instruction Confirmed')}
+      ${buildEmailHeader('NJS PROPERTY GROUP — QUOTATION ACCEPTED', 'RICS Surveying Instruction Confirmed')}
       <div style="padding: 28px; color: #1e293b; font-size: 14px; line-height: 1.6;">
         <h2 style="color: #0B1F4D; font-size: 18px; margin-top: 0;">Dear ${escapeHtml(formattedClientName)},</h2>
         <p>Thank you for accepting your formal quotation with NJS Property Group. Your instruction is now officially registered in our system.</p>
@@ -630,7 +630,7 @@ export const sendQuoteAcceptedEmail = async ({
                 <tr><td style="padding: 6px 0; color: #64748b;">Property:</td><td style="font-weight: 600;">${escapeHtml(propertyAddress || 'Subject Property')}</td></tr>
                 <tr><td style="padding: 6px 0; color: #64748b;">Survey Standard:</td><td>${escapeHtml(surveyType || 'RICS Survey')}</td></tr>
                 ${totalAmount ? `<tr><td style="padding: 6px 0; color: #64748b;">Agreed Fee:</td><td style="font-weight: 800; color: #059669; font-size: 15px;">£${escapeHtml(totalAmount)}</td></tr>` : ''}
-                <tr><td style="padding: 6px 0; color: #64748b;">Next Action:</td><td>Generate Terms of Engagement and allocate chartered surveyor.</td></tr>
+                <tr><td style="padding: 6px 0; color: #64748b;">Next Action:</td><td>Generate Terms of Engagement and allocate surveyor.</td></tr>
               </table>
               <div style="margin-top: 20px;">
                 <a href="${getFrontendBaseUrl()}/admin/jobs" style="background: #0B1F4D; color: #ffffff; padding: 12px 24px; border-radius: 8px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13px;">Manage Instruction in Admin Portal &rarr;</a>
@@ -915,7 +915,7 @@ export const sendInspectionBookedEmail = async ({
       ${buildEmailHeader('NJS PROPERTY GROUP — INSPECTION CONFIRMED', 'Surveyor Allocation & Key Logistics Locked')}
       <div style="padding: 28px; color: #1e293b; font-size: 14px; line-height: 1.6;">
         <h2 style="color: #0B1F4D; font-size: 18px; margin-top: 0;">Dear ${escapeHtml(formattedClientName)},</h2>
-        <p>Your property inspection appointment has been locked in the calendar with chartered surveyor <strong>${escapeHtml(formattedSurveyorName)}</strong>.</p>
+        <p>Your property inspection appointment has been locked in the calendar with surveyor <strong>${escapeHtml(formattedSurveyorName)}</strong>.</p>
         
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 20px 0;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
@@ -955,7 +955,7 @@ export const sendInspectionBookedEmail = async ({
         </div>
 
         <p style="font-size: 13px; color: #334155;">
-          Your chartered surveyor carries verified RICS photo identification. If you have any specific defect concerns or questions to raise before the inspection, you can leave a note directly in your portal:
+          Your surveyor carries verified RICS photo identification. If you have any specific defect concerns or questions to raise before the inspection, you can leave a note directly in your portal:
         </p>
 
         <div style="text-align: center; margin: 26px 0;">
@@ -1548,7 +1548,7 @@ export const sendPostInspectionUpdateEmail = async ({
       <div style="padding: 28px; color: #1e293b; font-size: 14px; line-height: 1.6;">
         <h2 style="color: #0B1F4D; font-size: 18px; margin-top: 0;">Site Inspection Completed</h2>
         <p>Dear ${escapeHtml(formattedClientName)},</p>
-        <p>Site inspection attended today by your surveyor <strong>${escapeHtml(surveyorName || 'Assigned Chartered Surveyor')}</strong> for <strong>${escapeHtml(propertyAddress || 'your property')}</strong> (${escapeHtml(jobRef || '')}).</p>
+        <p>Site inspection attended today by your surveyor <strong>${escapeHtml(surveyorName || 'Assigned Surveyor')}</strong> for <strong>${escapeHtml(propertyAddress || 'your property')}</strong> (${escapeHtml(jobRef || '')}).</p>
         <p>Findings and photographs are currently being compiled into your formal ${escapeHtml(surveyType || 'RICS Survey Report')}.</p>
         <div style="text-align: center; margin: 24px 0;">
           <a href="${trackUrl}" style="background: #0B1F4D; color: #ffffff; padding: 12px 26px; border-radius: 10px; font-weight: 700; text-decoration: none; display: inline-block; font-size: 13.5px;">Track Live Survey Progress &rarr;</a>

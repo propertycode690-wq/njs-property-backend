@@ -29,7 +29,7 @@ export const getAssignedSurveyor = async (req, res, next) => {
     if (!job || !job.surveyor) {
       return ApiResponse.success(res, {
         assignedSurveyor: null,
-        message: 'A chartered surveyor will be allocated to your property once booking is confirmed.',
+        message: 'A surveyor will be allocated to your property once booking is confirmed.',
       });
     }
 
@@ -39,7 +39,7 @@ export const getAssignedSurveyor = async (req, res, next) => {
       name: surveyorDto.name,
       accreditation: surveyorDto.accreditation,
       verifiedCredential: surveyorDto.verifiedCredential,
-      designation: 'Chartered Building & Residential Surveyor',
+      designation: 'Building & Residential Surveyor',
       jobReference: job.reference,
       propertyAddress: job.propertyAddress,
     };
